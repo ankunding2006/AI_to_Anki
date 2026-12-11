@@ -1,0 +1,5 @@
+genanki>=0.13.1
+markdown>=3.7
+pillow>=10.0.0
+requests>=2.31.0
+pytest>=8.0.0

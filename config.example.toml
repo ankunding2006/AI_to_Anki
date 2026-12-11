@@ -1,0 +1,18 @@
+# AI_to_Anki 本地配置示例
+# 复制为 config.toml 并填入你的地址/偏好的默认值；密码或 Token 建议放到环境变量或 .env 中：
+#   AI_ANKI_PLOT_URL="https://your-plot-server.example.com/plot"
+#   AI_ANKI_PLOT_PASSWORD="your_plot_password"
+
+[plot]
+url = "https://your-plot-server.example.com/plot"
+cache_dir = ".ai_anki_cache"
+image_format = "webp"   # webp | png
+max_width = 1200
+webp_quality = 88
+
+[anki]
+anki_connect_url = "http://127.0.0.1:8765"
+theme = "minimal"       # minimal | nord | dracula
+default_deck = "期末复习"
+state_file = ".ai_anki_state.json"
+trigger_anki_sync = false

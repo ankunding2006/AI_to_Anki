@@ -1,0 +1,163 @@
+# AI_to_Anki — AI 驱动的 Markdown 批量制卡、增量同步与遗忘重构闭环工具
+
+将 **Gemini / NotebookLM / Claude / 本地 Agent** 产出的通用结构化 Markdown 复习卡片（原生 `$...$`/`$$...$$` LaTeX 公式、`==...==` / `{{c1::...}}` 填空、对比表格、本地截图 `![alt](./img.png)`，以及内嵌 `matplotlib` / `schemdraw` / `networkx` 绘图代码块），一键编译为 **AnkiDroid 移动端友好** 的精美卡片，支持 **AnkiConnect 原地增量同步（保留复习进度）**、**离线 `.apkg` 导出**，以及 **高遗忘难卡导出交回 AI 重构** 的完整闭环。
+
+---
+
+## 核心特性
+
+- **通用 Agent Skill 规范**：内置 [.agents/skills/ai-anki-maker/](.agents/skills/ai-anki-maker/SKILL.md)（兼容 Gemini Skills 文件夹上传、Antigravity、Claude Code、Codex、Cursor），完全去学科化、不限卡片数量，支持 **章节建卡 / 增量补丁 / 难卡重构** 三种模式。
+- **彻底解决 Markdown 制卡痛点**：
+  - 自动解包手机端复制防丢格式的 4 反引号外壳，自动清洗 `[cite: N]` / `[span_N]` 引用脏标记；
+  - 完整支持 **问答 (`basic`)**、**双向 (`basic_reverse`)** 与 **填空 (`cloze`)**（支持更符合直觉的 `==答案::提示==` 自动编号并续接 `{{cN::...}}`）；
+  - **MathJax + Cloze 零破坏保护**：先隔离代码块、图片与公式再转 HTML；自动将 `$...$` / `$$...$$` 转为 Anki 原生 `\(...\)` / `\[...\]`，转义 `<>&`，并自动修复 Cloze 内嵌套 LaTeX `}}` 截断问题。
+- **双轨图片与高清压缩**：
+  - **本地截图嵌入**：直接支持 Markdown `![说明](./img.png)`，Pillow 自动限宽 1200px 并压为高清 WebP；
+  - **AI 绘图渲染**：卡片内嵌自包含 ` ```python ` 块（`schemdraw` 电路图、`matplotlib` 曲线/莫尔圆、`networkx` 树/图/状态机），可对接云端沙箱渲染 300 DPI 原图后自动压为 ~10–35 KB WebP，配合 SHA-256 本地缓存。
+- **Prettify 移动端响应式模板**：基于 `anki-prettify` 定制 `minimal` / `nord` / `dracula` 三套主题，支持窄屏公式与表格局部横滑、暗黑模式纯白图框、点击全屏灯箱与「解析/避坑」折叠块。
+- **闭环同步与自建 Sync Server 模板**：
+  - 支持 `python -m ai_anki sync` 原地增量更新并可选 `--trigger-anki-sync` 一键触发本地 Anki 云端同步；
+  - 支持 `python -m ai_anki export-hard` 导出高遗忘 / `leech` 卡片交回 AI 重构；
+  - 附带开箱即用的自托管官方 Anki 同步服务端 Docker 模板：[deploy/anki-sync/](deploy/anki-sync/README.md)。
+
+---
+
+## 工作流与目录结构
+
+```text
+[AI 制卡 (.agents/skills/ai-anki-maker/) · 任意学科]
+  ├── Build Mode：学完一章产出新卡 → 存为 cards/ch01.md（不限张数）
+  ├── Delta Mode：日常错题/新点只输出增量 → 追加至 cards/mistakes.md
+  └── Refactor Mode：由 export-hard 导出高遗忘卡 → AI 诊断瘦身/配图重构
+        │
+        ▼
+[python -m ai_anki sync cards/ --preview preview.html --fallback-apkg out.apkg]
+  ├── 1. 清洗 4 反引号、[cite: N]、[span_N] 等脏标记
+  ├── 2. 质检 (Linter)：检查重复 ID、未闭合公式、空字段、缺失图片、Cloze 完整性
+  ├── 3. 保护与渲染：公式转 MathJax、填空防截断、本地截图 & 云端绘图压缩为 WebP
+  └── 4. 增量写入本地 Anki（保留全部复习进度；可选 --trigger-anki-sync 自动云同步）
+        │
+        ▼
+[电脑 Anki 桌面端] ◀──(官方 AnkiWeb 或 自建 deploy/anki-sync/)──▶ [手机 AnkiDroid]
+        │
+        └─▶ 遗忘 ≥3 次的顽固卡片 → [python -m ai_anki export-hard -o hard.md] → AI 重构
+```
+
+项目结构：
+```text
+AI_to_Anki/
+├── .agents/skills/ai-anki-maker/  # 通用标准 Agent Skill（可直接上传 Gemini / 本地 Agent 加载）
+│   ├── SKILL.md
+│   ├── references/                # card-syntax.md / card-pedagogy.md / plot-constraints.md
+│   └── examples/                  # golden-examples.md 黄金 Few-Shot 样例
+├── ai_anki/                       # 核心编译器与同步工具包
+│   ├── cleaner.py / parser.py     # 模型脏标记清洗与容错 Markdown 解析
+│   ├── renderer.py / media.py     # MathJax/Cloze/表格保护、本地截图 & WebP 高清压缩
+│   ├── linter.py / preview.py     # 质量体检与单文件 HTML 交互预览
+│   ├── plot_client.py             # 云端绘图沙箱客户端（SHA-256 缓存）
+│   ├── templates.py               # 移动端优化版 Prettify Note Types
+│   ├── state.py / anki_connect.py # AnkiConnect v6 增量同步与难卡导出
+│   ├── apkg_exporter.py           # 基于 genanki 的确定性 GUID .apkg 打包器
+│   ├── config.py / cli.py         # config.toml + .env + CLI 配置整合
+├── deploy/anki-sync/              # 自建官方 Anki Sync Server (Docker + Nginx 模板)
+├── examples/                      # 示例卡片（sample_cards.md）
+├── tests/                         # 单元测试与端到端 Mock 验证
+├── config.example.toml            # 本地配置文件模板
+├── pyproject.toml / requirements.txt
+└── LICENSE
+```
+
+---
+
+## 快速开始
+
+### 1. 安装与配置
+
+```bash
+pip install -r requirements.txt
+cp config.example.toml config.toml
+```
+
+编辑 `config.toml`（或在环境变量 / `.env` 中设置 `AI_ANKI_PLOT_URL`、`AI_ANKI_PLOT_PASSWORD`）：
+```toml
+[plot]
+url = "https://your-plot-server.example.com/plot"
+image_format = "webp"
+max_width = 1200
+
+[anki]
+anki_connect_url = "http://127.0.0.1:8765"
+theme = "minimal"
+trigger_anki_sync = true
+```
+
+### 2. 常用 CLI 命令
+
+```bash
+# 1. 仅校验 Markdown 格式、公式平衡与本地图片路径
+python -m ai_anki lint examples/sample_cards.md
+
+# 2. 不调云端绘图，离线生成 .apkg 与本地 HTML 预览
+python -m ai_anki build examples/sample_cards.md --no-plot -o output/sample.apkg --preview output/preview.html
+
+# 3. 增量同步整个目录到本地 Anki，并触发云端同步（若未开 AnkiConnect 自动兜底导出 .apkg）
+python -m ai_anki sync cards/ --trigger-anki-sync --preview output/preview.html --fallback-apkg output/fallback.apkg
+
+# 4. 预演变更 / 清理 Markdown 中已删除的旧卡片
+python -m ai_anki sync cards/ --dry-run
+python -m ai_anki sync cards/ --prune
+
+# 5. 导出高遗忘 / leech 难卡，交回 AI 重构
+python -m ai_anki export-hard --min-lapses 3 -o output/hard_cards.md
+```
+
+---
+
+## 电脑端与手机端配置
+
+### A. 电脑端 Anki 安装 AnkiConnect
+1. 打开 Anki 桌面端 → **工具 (Tools)** → **插件 (Add-ons)** → **获取插件 (Get Add-ons...)**。
+2. 输入官方插件代码：**`2055492159`**，安装后重启 Anki。
+3. 浏览器访问 `http://127.0.0.1:8765` 显示 `AnkiConnect v.6` 即就绪。
+
+### B. 自建同步服务器（可选，替代官方 AnkiWeb）
+参照 [deploy/anki-sync/README.md](deploy/anki-sync/README.md) 在自己的 VPS 一键起好 Docker 容器后：
+- **Windows / macOS Anki**：工具 → 偏好设置 → 同步 → **自托管同步服务器** 填入 `https://your-anki-sync.example.com/anki-sync/` 并重启登录；
+- **Android AnkiDroid**：设置 → 同步 → 开启 **自定义同步服务器**，填入同一地址与账号登录。
+
+---
+
+## Markdown 卡片语法速查
+
+```markdown
+# 牌组：科目名::章节名
+
+## [short-id] 卡片标题（保持英文短 ID 不变即可原地增量更新）
+- 类型: 套路(问答) | 标签: 重点, 错题
+
+**问**：问题或题干触发信号？
+
+**答**：核心推导或对照表（也支持本地截图 `![示意图](./fig1.png)`）。
+
+**避坑**：常见陷阱或成立前提。
+
+## [cloze-01] 填空题示例（支持 ==...== 与 {{c1::...}}）
+- 类型: 公式(填空) | 标签: 公式
+
+**填空**：满足 ==关键前提条件== 时，表达式为 ==$E = mc^2$::公式==。
+```
+
+- **支持卡型**：`问答`（`basic`）、`双向`（`basic_reverse`）、`填空`（`cloze`，出现 `==...==` 或 `{{c1::...}}` 时自动识别）。
+- **在 Gemini / Agent 中使用 Skill**：直接将 [.agents/skills/ai-anki-maker/](.agents/skills/ai-anki-maker/SKILL.md) 整个文件夹上传至 Gemini Skill 页面或放入项目的 `.agents/skills/` 目录即可跨学科使用。
+
+---
+
+## 测试
+
+```bash
+python -m pytest -v
+```
+
+## License
+
+[MIT](LICENSE)
