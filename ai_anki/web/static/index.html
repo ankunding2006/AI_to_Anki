@@ -263,7 +263,7 @@
     .container {
       max-width: 1360px;
       margin: 0 auto;
-      padding: 14px 16px 76px;
+      padding: 14px 16px 24px;
     }
 
     .view-section { display: none; }
@@ -554,22 +554,6 @@
     .kv-list code { overflow-wrap: anywhere; word-break: break-all; white-space: normal; }
     .kv-k { color: var(--fg-muted); font-weight: 500; }
 
-    /* Mobile bottom quick bar */
-    .mobile-bottom-bar {
-      position: fixed;
-      bottom: 0;
-      left: 0;
-      right: 0;
-      z-index: 45;
-      background: var(--bg-subtle);
-      border-top: 1px solid var(--border-default);
-      padding: 8px 12px;
-      display: flex;
-      gap: 8px;
-      justify-content: space-between;
-    }
-    @media (min-width: 960px) { .mobile-bottom-bar { display: none; } }
-
     .lightbox {
       display: none;
       position: fixed;
@@ -801,12 +785,6 @@
     </section>
   </main>
 
-  <div id="mobile-bottom-bar" class="mobile-bottom-bar">
-    <button class="gh-btn gh-btn-sm" type="button" onclick="runDrySync()">Diff 预演</button>
-    <button class="gh-btn gh-btn-sm" type="button" onclick="runPreview()">渲染预览</button>
-    <button class="gh-btn gh-btn-sm gh-btn-primary" type="button" onclick="runRealSync()">同步到 Anki</button>
-  </div>
-
   <div id="lightbox" class="lightbox" onclick="this.classList.remove('open')">
     <img id="lightbox-img" src="" alt="zoom" />
   </div>
@@ -846,8 +824,6 @@
       document.querySelectorAll(".view-section").forEach(function (s) {
         s.classList.toggle("active", s.id === "view-" + name);
       });
-      var bar = document.getElementById("mobile-bottom-bar");
-      if (bar) bar.style.display = (name === "studio") ? "" : "none";
     }
 
     function switchMobilePane(pane) {
