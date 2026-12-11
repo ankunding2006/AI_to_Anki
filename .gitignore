@@ -15,6 +15,7 @@ output/
 *.apkg
 *.html
 !anki-prettify/**
+!ai_anki/web/static/*.html
 
 # Python 环境与缓存
 __pycache__/

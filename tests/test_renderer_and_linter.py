@@ -75,6 +75,13 @@ def test_table_immediately_after_prose_and_math_cloze_preview(tmp_path: Path):
     assert "<span" not in prev_out
     assert r"\boxed{" in prev_out
 
+    # Cloze wrapping $...$ should render cleanly as <span class="cloze">[c1: \(...\) (提示)]</span>
+    rendered_outer_cloze = render_fragment(r"公式 ==$\oint_S \vec{E}$::高斯== 别把 $10$ 当参数", card_id="mc2")
+    assert r"\(10\)" in rendered_outer_cloze
+    prev_outer = _render_cloze_preview(rendered_outer_cloze)
+    assert '<span class="cloze"' in prev_outer
+    assert "{{c1::" not in prev_outer
+
 
 
 def test_plot_callback_replaces_plot_block(tmp_path: Path):

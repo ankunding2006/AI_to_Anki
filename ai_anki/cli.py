@@ -225,6 +225,20 @@ def cmd_export_hard(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_ui(args: argparse.Namespace) -> int:
+    from .web.server import run_web_studio
+
+    cfg_path = Path(args.config) if args.config else None
+    cards_dir = Path(args.cards_dir) if args.cards_dir else None
+    return run_web_studio(
+        host=args.host,
+        port=args.port,
+        cards_dir=cards_dir,
+        config_path=cfg_path,
+        open_browser=args.open,
+    )
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="ai-anki", description="AI Markdown 批量制卡与增量同步工具")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -267,6 +281,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_hard.add_argument("--limit", type=int, default=20, help="最多导出卡片数（默认 20）")
     p_hard.add_argument("-o", "--output", default="", help="输出 Markdown 文件路径（省略则打印到终端）")
     p_hard.set_defaults(func=cmd_export_hard)
+
+    p_ui = sub.add_parser("ui", help="启动本地轻量级 Web Studio 控制台")
+    p_ui.add_argument("--host", default="0.0.0.0", help="监听地址（默认 0.0.0.0，支持 Tailscale 手机访问）")
+    p_ui.add_argument("--port", type=int, default=18766, help="监听端口（默认 18766）")
+    p_ui.add_argument("--cards-dir", default="", help="Markdown 卡片目录（默认 ./cards）")
+    p_ui.add_argument("--config", default="", help="指定 TOML 配置文件路径")
+    p_ui.add_argument("--open", action="store_true", help="启动后自动打开本地浏览器")
+    p_ui.set_defaults(func=cmd_ui)
 
     return parser
 

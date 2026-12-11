@@ -51,6 +51,7 @@ AI_to_Anki/
 │   ├── references/                # card-syntax.md / card-pedagogy.md / plot-constraints.md
 │   └── examples/                  # golden-examples.md 黄金 Few-Shot 样例
 ├── ai_anki/                       # 核心编译器与同步工具包
+│   ├── web/                       # 轻量级 Web Studio (ThreadingHTTPServer + Primer UI)
 │   ├── cleaner.py / parser.py     # 模型脏标记清洗与容错 Markdown 解析
 │   ├── renderer.py / media.py     # MathJax/Cloze/表格保护、本地截图 & WebP 高清压缩
 │   ├── linter.py / preview.py     # 质量体检与单文件 HTML 交互预览
@@ -91,7 +92,18 @@ theme = "minimal"
 trigger_anki_sync = true
 ```
 
-### 2. 常用 CLI 命令
+### 2. Web Studio 可视化控制台（推荐日常使用）
+
+双击根目录 [start_ui.bat](start_ui.bat) 或运行命令启动本地 Web 控制台（默认监听 `0.0.0.0:18766`）：
+
+```bash
+python -m ai_anki ui --host 0.0.0.0 --port 18766 --open
+```
+
+- **本机访问**：`http://127.0.0.1:18766`
+- **手机远程访问（Tailscale / 组网内网）**：在手机浏览器打开 `http://<电脑Tailscale_IP>:18766`，即可直接完成 Markdown 粘贴编辑、章节文件管理、MathJax 公式 & 压缩插图实时预览、`Diff` 预演、一键同步 Anki / 导出 `.apkg` 下载以及难卡导出 (`export-hard`)。
+
+### 3. 常用 CLI 命令
 
 ```bash
 # 1. 仅校验 Markdown 格式、公式平衡与本地图片路径

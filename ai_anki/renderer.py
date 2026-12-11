@@ -170,8 +170,8 @@ def _protect_math_and_code(
     # 5. Inline math $...$ and \(...\)
     def _inline_dollar_repl(m: re.Match[str]) -> str:
         raw_inner = m.group(1)
-        # Skip obvious currency like "$100" when purely digits/commas/dots
-        if re.fullmatch(r"\d[\d,.]*(?:\s*(?:元|美元|USD|RMB))?", raw_inner.strip()):
+        # Skip obvious currency with explicit currency words like "$100 元"
+        if re.fullmatch(r"\d[\d,.]*\s*(?:元|美元|USD|RMB)", raw_inner.strip()):
             return m.group(0)
         expr = _escape_math_html(raw_inner.strip())
         return _put(f"\\({expr}\\)")

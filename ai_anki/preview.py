@@ -11,7 +11,9 @@ from .models import CardType, LintIssue, RenderedCard
 from .templates import build_css
 
 _CLOZE_PREVIEW_RE = re.compile(r"\{\{c(\d+)::([\s\S]*?)\}\}(?!\})")
-_MATH_SEGMENT_RE = re.compile(r"(\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\))")
+_CLOZE_OR_MATH_RE = re.compile(
+    r"(\{\{c(\d+)::([\s\S]*?)\}\}(?!\})|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\))"
+)
 
 
 def _embed_local_images(html_text: str, media_map: dict[str, Path]) -> str:
@@ -32,24 +34,19 @@ def _render_cloze_preview(html_text: str) -> str:
         ans = body.split("::", 1)[0] if "::" in body else body
         return f"\\color{{#1d70b8}}{{\\boxed{{{ans.strip()}}}}}"
 
-    def _html_cloze_repl(m: re.Match[str]) -> str:
-        num = m.group(1)
-        body = m.group(2)
+    def _html_cloze(num: str, body: str) -> str:
         if "::" in body:
             ans, hint = body.split("::", 1)
             return f'<span class="cloze" title="c{num} 提示: {html.escape(hint)}">[c{num}: {ans} ({hint})]</span>'
         return f'<span class="cloze" title="c{num}">[c{num}: {body}]</span>'
 
-    parts: list[str] = []
-    last = 0
-    for mm in _MATH_SEGMENT_RE.finditer(html_text):
-        outside = html_text[last : mm.start()]
-        parts.append(_CLOZE_PREVIEW_RE.sub(_html_cloze_repl, outside))
-        inside = mm.group(0)
-        parts.append(_CLOZE_PREVIEW_RE.sub(_math_cloze_repl, inside))
-        last = mm.end()
-    parts.append(_CLOZE_PREVIEW_RE.sub(_html_cloze_repl, html_text[last:]))
-    return "".join(parts)
+    def _outer_repl(m: re.Match[str]) -> str:
+        full = m.group(1)
+        if full.startswith("{{c"):
+            return _html_cloze(m.group(2), m.group(3))
+        return _CLOZE_PREVIEW_RE.sub(_math_cloze_repl, full)
+
+    return _CLOZE_OR_MATH_RE.sub(_outer_repl, html_text)
 
 
 def generate_preview_html(

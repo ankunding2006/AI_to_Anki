@@ -1,0 +1,1327 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
+  <title>AI_to_Anki Studio</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231f2328'/%3E%3Crect x='14' y='14' width='36' height='36' rx='6' fill='none' stroke='%2358a6ff' stroke-width='4'/%3E%3Cpath d='M24 34 L30 40 L42 25' stroke='%233fb950' stroke-width='4.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("ai_anki_ui_theme");
+        var theme = saved || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        document.documentElement.setAttribute("data-theme", theme);
+      } catch (e) {
+        document.documentElement.setAttribute("data-theme", "light");
+      }
+    })();
+  </script>
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['\\(', '\\)']], displayMath: [['\\[', '\\]']] },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+  <style>
+    :root,
+    [data-theme="light"] {
+      --bg-canvas: #ffffff;
+      --bg-subtle: #f6f8fa;
+      --bg-inset: #eff2f5;
+      --bg-hover: #f3f4f6;
+      --fg-default: #1f2328;
+      --fg-muted: #656d76;
+      --fg-subtle: #6e7781;
+      --border-default: #d0d7de;
+      --border-muted: #d8dee4;
+      --accent-fg: #0969da;
+      --accent-subtle: #ddf4ff;
+      --accent-border: rgba(9, 105, 218, 0.35);
+      --tab-underline: #fd8c73;
+      --btn-primary-bg: #1f883d;
+      --btn-primary-hover: #1a7f37;
+      --btn-primary-fg: #ffffff;
+      --btn-bg: #f6f8fa;
+      --btn-hover: #eaeef2;
+      --btn-border: rgba(31, 35, 40, 0.15);
+      --btn-fg: #24292f;
+      --success-fg: #1a7f37;
+      --success-bg: #dafbe1;
+      --warn-fg: #9a6700;
+      --warn-bg: #fff8c5;
+      --danger-fg: #cf222e;
+      --danger-bg: #ffebe9;
+      --shadow-sm: 0 1px 0 rgba(31, 35, 40, 0.04);
+      --shadow-card: 0 2px 8px rgba(31, 35, 40, 0.06);
+      --radius: 6px;
+    }
+
+    [data-theme="dark"] {
+      --bg-canvas: #0d1117;
+      --bg-subtle: #161b22;
+      --bg-inset: #010409;
+      --bg-hover: #21262d;
+      --fg-default: #e6edf3;
+      --fg-muted: #8b949e;
+      --fg-subtle: #6e7681;
+      --border-default: #30363d;
+      --border-muted: #21262d;
+      --accent-fg: #58a6ff;
+      --accent-subtle: rgba(56, 139, 253, 0.15);
+      --accent-border: rgba(56, 139, 253, 0.4);
+      --tab-underline: #f78166;
+      --btn-primary-bg: #238636;
+      --btn-primary-hover: #2ea043;
+      --btn-primary-fg: #ffffff;
+      --btn-bg: #21262d;
+      --btn-hover: #30363d;
+      --btn-border: #30363d;
+      --btn-fg: #c9d1d9;
+      --success-fg: #3fb950;
+      --success-bg: rgba(46, 160, 67, 0.15);
+      --warn-fg: #d29922;
+      --warn-bg: rgba(187, 128, 9, 0.15);
+      --danger-fg: #f85149;
+      --danger-bg: rgba(248, 81, 73, 0.15);
+      --shadow-sm: 0 0 transparent;
+      --shadow-card: 0 4px 14px rgba(1, 4, 9, 0.45);
+      --radius: 6px;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      max-width: 100%;
+      min-height: 100%;
+      overflow-x: clip;
+      background: var(--bg-canvas);
+      color: var(--fg-default);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, select, textarea { font-family: inherit; color: inherit; }
+
+    /* ================= Header ================= */
+    .gh-header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: var(--bg-subtle);
+      border-bottom: 1px solid var(--border-default);
+    }
+
+    .gh-header-inner {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 10px 16px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .gh-header-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-mark {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      background: var(--fg-default);
+      color: var(--bg-canvas);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 13px;
+      flex-shrink: 0;
+    }
+
+    .brand-title { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+    .brand-sub { font-size: 12px; color: var(--fg-muted); display: none; }
+    @media (min-width: 640px) { .brand-sub { display: inline; } }
+
+    .header-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 500;
+      border: 1px solid var(--border-default);
+      background: var(--bg-canvas);
+      cursor: pointer;
+    }
+
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--fg-subtle); }
+    .dot.online { background: var(--success-fg); box-shadow: 0 0 0 3px var(--success-bg); }
+    .dot.offline { background: var(--fg-subtle); }
+
+    .gh-nav {
+      display: flex;
+      gap: 4px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .gh-nav::-webkit-scrollbar { display: none; }
+
+    .gh-nav-btn {
+      appearance: none;
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      padding: 8px 10px 10px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--fg-muted);
+      cursor: pointer;
+      white-space: nowrap;
+      border-radius: 6px 6px 0 0;
+      transition: color 0.12s, background 0.12s;
+    }
+    .gh-nav-btn:hover { background: var(--bg-hover); color: var(--fg-default); }
+    .gh-nav-btn.active {
+      color: var(--fg-default);
+      font-weight: 600;
+      border-bottom-color: var(--tab-underline);
+    }
+
+    /* ================= Buttons & Inputs ================= */
+    .gh-btn {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 32px;
+      padding: 0 12px;
+      font-size: 13px;
+      font-weight: 500;
+      border-radius: var(--radius);
+      border: 1px solid var(--btn-border);
+      background: var(--btn-bg);
+      color: var(--btn-fg);
+      box-shadow: var(--shadow-sm);
+      cursor: pointer;
+      white-space: nowrap;
+      text-decoration: none;
+      transition: background 0.12s, border-color 0.12s, opacity 0.12s;
+    }
+    .gh-btn:hover { background: var(--btn-hover); }
+    .gh-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .gh-btn-primary {
+      background: var(--btn-primary-bg);
+      color: var(--btn-primary-fg);
+      border-color: rgba(31, 35, 40, 0.15);
+    }
+    .gh-btn-primary:hover { background: var(--btn-primary-hover); }
+    .gh-btn-accent {
+      color: var(--accent-fg);
+      border-color: var(--accent-border);
+      background: var(--accent-subtle);
+    }
+    .gh-btn-sm { height: 28px; padding: 0 9px; font-size: 12px; }
+
+    .gh-input, .gh-select {
+      height: 32px;
+      padding: 0 10px;
+      font-size: 13px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border-default);
+      background: var(--bg-canvas);
+      color: var(--fg-default);
+      outline: none;
+    }
+    .gh-input:focus, .gh-select:focus, .md-editor:focus {
+      border-color: var(--accent-fg);
+      box-shadow: 0 0 0 3px var(--accent-subtle);
+    }
+
+    /* ================= Main Container ================= */
+    .container {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 14px 16px 76px;
+    }
+
+    .view-section { display: none; }
+    .view-section.active { display: block; }
+
+    .toolbar-card {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-default);
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .toolbar-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .toolbar-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+
+    .params-grid {
+      display: none;
+      padding-top: 10px;
+      border-top: 1px solid var(--border-muted);
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 10px;
+    }
+    .params-grid.open { display: grid; }
+
+    .field-item { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--fg-muted); }
+    .check-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      grid-column: 1 / -1;
+      padding-top: 4px;
+    }
+    .check-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: var(--fg-default);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    /* ================= Mobile Split Switcher ================= */
+    .mobile-pane-tabs {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    @media (min-width: 960px) { .mobile-pane-tabs { display: none; } }
+
+    .workspace-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+      align-items: start;
+    }
+    @media (min-width: 960px) {
+      .workspace-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); }
+    }
+
+    .panel {
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-default);
+      border-radius: 8px;
+      overflow: hidden;
+      box-shadow: var(--shadow-card);
+    }
+    @media (max-width: 959px) {
+      .panel.mobile-hidden { display: none; }
+    }
+
+    .panel-head {
+      background: var(--bg-subtle);
+      border-bottom: 1px solid var(--border-default);
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .panel-title { font-size: 13px; font-weight: 600; color: var(--fg-default); }
+    .panel-meta { font-size: 12px; color: var(--fg-muted); }
+
+    .md-editor {
+      width: 100%;
+      min-height: 460px;
+      height: calc(100vh - 300px);
+      max-height: 760px;
+      padding: 14px;
+      border: none;
+      resize: vertical;
+      background: var(--bg-canvas);
+      color: var(--fg-default);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
+      font-size: 13.5px;
+      line-height: 1.6;
+      outline: none;
+    }
+
+    .editor-actions {
+      background: var(--bg-subtle);
+      border-top: 1px solid var(--border-default);
+      padding: 10px 12px;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .subtabs { display: flex; gap: 4px; }
+    .subtab-btn {
+      appearance: none;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--fg-muted);
+      padding: 4px 10px;
+      font-size: 12.5px;
+      font-weight: 500;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .subtab-btn.active {
+      background: var(--bg-canvas);
+      color: var(--fg-default);
+      border-color: var(--border-default);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .panel-body {
+      padding: 14px;
+      min-height: 460px;
+      max-height: calc(100vh - 240px);
+      overflow-y: auto;
+    }
+
+    /* ================= Banners & Badges ================= */
+    .banner {
+      padding: 10px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border-default);
+      margin-bottom: 12px;
+      font-size: 13px;
+    }
+    .banner.success { background: var(--success-bg); color: var(--success-fg); border-color: transparent; }
+    .banner.warn { background: var(--warn-bg); color: var(--warn-fg); border-color: transparent; }
+    .banner.danger { background: var(--danger-bg); color: var(--danger-fg); border-color: transparent; }
+    .banner.info { background: var(--accent-subtle); color: var(--accent-fg); border-color: var(--accent-border); }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      background: var(--bg-inset);
+      color: var(--fg-muted);
+      border: 1px solid var(--border-muted);
+    }
+    .badge.add { background: var(--success-bg); color: var(--success-fg); border-color: transparent; }
+    .badge.update { background: var(--accent-subtle); color: var(--accent-fg); border-color: transparent; }
+    .badge.delete { background: var(--danger-bg); color: var(--danger-fg); border-color: transparent; }
+    .badge.recreate, .badge.move_deck { background: var(--warn-bg); color: var(--warn-fg); border-color: transparent; }
+
+    /* ================= Scoped Preview Stage ================= */
+    .preview-stage {
+      background: var(--bg-inset);
+      border-radius: 8px;
+      padding: 12px;
+    }
+
+    .studio-card {
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-default);
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin-bottom: 12px;
+      box-shadow: var(--shadow-card);
+      overflow-wrap: break-word;
+    }
+    .studio-card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border-muted);
+    }
+    .studio-card-deck { font-size: 12px; color: var(--fg-muted); }
+    .studio-card-body p { margin: 0.45em 0; }
+    .studio-card-body ul, .studio-card-body ol { margin: 0.45em 0; padding-left: 1.4em; }
+    .studio-card-divider { border: none; border-bottom: 1.5px dashed var(--border-default); margin: 12px 0; }
+
+    .studio-card .ai-plot {
+      background: #ffffff;
+      border: 1px solid var(--border-default);
+      border-radius: 8px;
+      padding: 6px;
+      margin: 8px auto;
+      text-align: center;
+    }
+    .studio-card .ai-plot img { max-width: 100%; height: auto; display: block; margin: 0 auto; cursor: zoom-in; }
+    .studio-card .ai-table-wrap { width: 100%; overflow-x: auto; margin: 8px 0; }
+    .studio-card table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .studio-card th, .studio-card td { border: 1px solid var(--border-default); padding: 6px 8px; text-align: left; }
+    .studio-card thead th { background: var(--bg-subtle); }
+    .studio-card .ai-math-block { overflow-x: auto; max-width: 100%; padding: 4px 0; }
+    .studio-card .ai-code {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-default);
+      border-radius: 6px;
+      padding: 10px;
+      overflow-x: auto;
+      font-size: 12.5px;
+    }
+    .studio-card .ai-inline-code {
+      background: var(--bg-inset);
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 0.9em;
+    }
+    .studio-card .cloze {
+      color: var(--accent-fg);
+      font-weight: 700;
+      background: var(--accent-subtle);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+    .studio-card .ai-extra-box {
+      margin-top: 10px;
+      background: var(--bg-subtle);
+      border-left: 3px solid var(--accent-fg);
+      border-radius: 6px;
+      padding: 8px 12px;
+      font-size: 13px;
+    }
+    .studio-card .ai-extra-box summary { cursor: pointer; font-weight: 600; color: var(--accent-fg); }
+
+    .diff-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .diff-table th, .diff-table td { border-bottom: 1px solid var(--border-muted); padding: 8px 6px; text-align: left; }
+    .diff-table th { color: var(--fg-muted); font-weight: 600; }
+
+    .hard-grid { display: grid; grid-template-columns: 1fr; gap: 14px; }
+    @media (min-width: 900px) { .hard-grid { grid-template-columns: 0.9fr 1.1fr; } }
+    .hard-item {
+      border: 1px solid var(--border-default);
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-bottom: 8px;
+      background: var(--bg-canvas);
+    }
+
+    .settings-card {
+      max-width: 760px;
+      margin: 0 auto;
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-default);
+      border-radius: 8px;
+      padding: 16px 20px;
+      box-shadow: var(--shadow-card);
+    }
+    .kv-list { display: grid; grid-template-columns: 1fr; gap: 6px 12px; font-size: 13px; }
+    @media (min-width: 560px) { .kv-list { grid-template-columns: 160px minmax(0, 1fr); } }
+    .kv-list > div { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
+    .kv-list code { overflow-wrap: anywhere; word-break: break-all; white-space: normal; }
+    .kv-k { color: var(--fg-muted); font-weight: 500; }
+
+    /* Mobile bottom quick bar */
+    .mobile-bottom-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 45;
+      background: var(--bg-subtle);
+      border-top: 1px solid var(--border-default);
+      padding: 8px 12px;
+      display: flex;
+      gap: 8px;
+      justify-content: space-between;
+    }
+    @media (min-width: 960px) { .mobile-bottom-bar { display: none; } }
+
+    .lightbox {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 999;
+      background: rgba(0, 0, 0, 0.85);
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox img { max-width: 96vw; max-height: 90vh; background: #fff; border-radius: 8px; padding: 6px; }
+
+    .toast {
+      position: fixed;
+      top: 64px;
+      right: 16px;
+      z-index: 90;
+      padding: 9px 14px;
+      border-radius: 8px;
+      background: var(--fg-default);
+      color: var(--bg-canvas);
+      font-size: 13px;
+      font-weight: 500;
+      box-shadow: var(--shadow-card);
+      opacity: 0;
+      transform: translateY(-6px);
+      pointer-events: none;
+      transition: opacity 0.16s, transform 0.16s;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+  </style>
+</head>
+<body>
+  <header class="gh-header">
+    <div class="gh-header-inner">
+      <div class="gh-header-top">
+        <div class="brand">
+          <div class="brand-mark">A²</div>
+          <span class="brand-title">AI_to_Anki Studio</span>
+          <span class="brand-sub">Markdown 批量制卡 · 增量同步 · 遗忘重构</span>
+        </div>
+        <div class="header-right">
+          <button id="anki-status-pill" class="status-pill" type="button" onclick="refreshStatus()" title="点击检测 AnkiConnect 状态">
+            <span id="anki-dot" class="dot"></span>
+            <span id="anki-status-text">检测 AnkiConnect...</span>
+          </button>
+          <button id="theme-toggle-btn" class="gh-btn gh-btn-sm" type="button" onclick="toggleTheme()">切换深浅色</button>
+        </div>
+      </div>
+      <nav class="gh-nav" aria-label="Primary">
+        <button class="gh-nav-btn active" data-view="studio" onclick="switchView('studio')">工作台</button>
+        <button class="gh-nav-btn" data-view="hard" onclick="switchView('hard')">难卡重构</button>
+        <button class="gh-nav-btn" data-view="settings" onclick="switchView('settings')">设置与连接</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- ==================== VIEW 1: STUDIO ==================== -->
+    <section id="view-studio" class="view-section active">
+      <div class="toolbar-card">
+        <div class="toolbar-row">
+          <div class="toolbar-group">
+            <select id="file-select" class="gh-select" style="min-width: 220px;" onchange="onSelectFile()">
+              <option value="">(未选择文件 · 草稿区)</option>
+            </select>
+            <button class="gh-btn gh-btn-sm" type="button" onclick="createNewFile()">+ 新建章节</button>
+            <button id="save-file-btn" class="gh-btn gh-btn-sm" type="button" onclick="saveCurrentFile()">保存文件</button>
+            <button class="gh-btn gh-btn-sm" type="button" onclick="pasteFromClipboard()">粘贴剪贴板</button>
+          </div>
+          <div class="toolbar-group">
+            <button class="gh-btn gh-btn-sm gh-btn-accent" type="button" onclick="syncEntireCardsDir()">同步整个 cards/ 目录</button>
+            <button class="gh-btn gh-btn-sm" type="button" onclick="toggleParams()">参数设置</button>
+          </div>
+        </div>
+
+        <div id="params-grid" class="params-grid">
+          <label class="field-item">
+            默认牌组 (--deck)
+            <input id="opt-deck" class="gh-input" type="text" value="期末复习" />
+          </label>
+          <label class="field-item">
+            卡片主题 (--theme)
+            <select id="opt-theme" class="gh-select">
+              <option value="minimal">minimal (极简)</option>
+              <option value="nord">nord (北欧冷色)</option>
+              <option value="dracula">dracula (暗紫对比)</option>
+            </select>
+          </label>
+          <label class="field-item">
+            图片压缩格式 (--image-format)
+            <select id="opt-format" class="gh-select">
+              <option value="webp">webp (高压缩推荐)</option>
+              <option value="png">png (无损)</option>
+            </select>
+          </label>
+          <label class="field-item">
+            图片最大宽度 (--max-width)
+            <input id="opt-max-width" class="gh-input" type="number" value="1200" min="400" max="2400" />
+          </label>
+          <div class="check-row">
+            <label class="check-label"><input id="opt-enable-plot" type="checkbox" checked /> 启用云端绘图 (plot-renderer)</label>
+            <label class="check-label"><input id="opt-trigger-sync" type="checkbox" checked /> 写卡后自动触发云端同步 (--trigger-anki-sync)</label>
+            <label class="check-label"><input id="opt-prune" type="checkbox" /> 清理文档已删除的旧卡 (--prune)</label>
+            <label class="check-label"><input id="opt-fallback" type="checkbox" checked /> Anki 离线时自动生成 .apkg 下载</label>
+            <label class="check-label"><input id="opt-force" type="checkbox" /> 忽略 Lint Error 强行执行 (--force)</label>
+          </div>
+        </div>
+      </div>
+
+      <div class="mobile-pane-tabs">
+        <button class="gh-btn gh-btn-sm gh-btn-accent" data-mpane="editor" onclick="switchMobilePane('editor')">编辑 Markdown</button>
+        <button class="gh-btn gh-btn-sm" data-mpane="feedback" onclick="switchMobilePane('feedback')">预览 / Diff / 日志</button>
+      </div>
+
+      <div class="workspace-grid">
+        <!-- Left Editor -->
+        <div id="pane-editor" class="panel">
+          <div class="panel-head">
+            <span class="panel-title">Markdown 卡片编辑器</span>
+            <span id="editor-meta" class="panel-meta">0 行 · 0 字符</span>
+          </div>
+          <textarea id="md-editor" class="md-editor" spellcheck="false" placeholder="在此粘贴 Gemini / NotebookLM 生成的 4 反引号 Markdown，或直接编写 ## [card-id] 卡片..." oninput="updateEditorMeta()"></textarea>
+          <div class="editor-actions">
+            <div class="toolbar-group">
+              <button class="gh-btn" type="button" onclick="runDrySync()">体检 &amp; Diff 预演</button>
+              <button class="gh-btn" type="button" onclick="runPreview()">渲染预览</button>
+              <button class="gh-btn" type="button" onclick="runBuildApkg()">导出 .apkg</button>
+            </div>
+            <button id="btn-sync-now" class="gh-btn gh-btn-primary" type="button" onclick="runRealSync()">写入 Anki 并同步</button>
+          </div>
+        </div>
+
+        <!-- Right Feedback -->
+        <div id="pane-feedback" class="panel mobile-hidden">
+          <div class="panel-head">
+            <div class="subtabs">
+              <button class="subtab-btn active" data-rtab="preview" onclick="switchResultTab('preview')">卡片预览</button>
+              <button class="subtab-btn" data-rtab="diff" onclick="switchResultTab('diff')">Diff 预演 &amp; 体检</button>
+              <button class="subtab-btn" data-rtab="logs" onclick="switchResultTab('logs')">执行日志 &amp; 下载</button>
+            </div>
+            <span id="feedback-badge" class="badge">就绪</span>
+          </div>
+          <div class="panel-body">
+            <div id="rtab-preview" class="rtab-content">
+              <div class="banner info">点击「渲染预览」或「体检 &amp; Diff 预演」查看卡片真实排版、MathJax 公式、填空挖空及压缩后插图。</div>
+              <div id="preview-cards-root"></div>
+            </div>
+            <div id="rtab-diff" class="rtab-content" style="display:none;">
+              <div id="diff-root"><div class="banner info">尚未执行体检预演。点击「体检 &amp; Diff 预演」即可先看增删改明细，不会直接改动 Anki。</div></div>
+            </div>
+            <div id="rtab-logs" class="rtab-content" style="display:none;">
+              <div id="logs-root"><div class="banner info">执行「写入 Anki 并同步」或「导出 .apkg」后，此处将显示操作结果与下载链接。</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: EXPORT-HARD ==================== -->
+    <section id="view-hard" class="view-section">
+      <div class="toolbar-card">
+        <div class="toolbar-row">
+          <div class="toolbar-group">
+            <input id="hard-deck" class="gh-input" type="text" placeholder="限定牌组（可留空查全库）" style="width:185px;" />
+            <label class="check-label" style="font-size:12.5px;color:var(--fg-muted);">最小遗忘
+              <input id="hard-min-lapses" class="gh-input" type="number" value="3" min="1" max="50" style="width:74px;" />
+            </label>
+            <label class="check-label" style="font-size:12.5px;color:var(--fg-muted);">上限
+              <input id="hard-limit" class="gh-input" type="number" value="20" min="1" max="100" style="width:70px;" />
+            </label>
+            <label class="check-label"><input id="hard-leech" type="checkbox" checked /> 包含 leech</label>
+            <input id="hard-query" class="gh-input" type="text" placeholder="自定义 Anki 搜索式（可选）" style="width:190px;" />
+          </div>
+          <div class="toolbar-group">
+            <button class="gh-btn gh-btn-primary" type="button" onclick="fetchHardCards()">拉取高遗忘难卡</button>
+            <button class="gh-btn" type="button" onclick="copyHardMarkdown()">一键复制给 AI 重构</button>
+          </div>
+        </div>
+      </div>
+      <div class="hard-grid">
+        <div class="panel">
+          <div class="panel-head">
+            <span class="panel-title">高频遗忘卡片列表</span>
+            <span id="hard-count-badge" class="badge">0 张</span>
+          </div>
+          <div id="hard-list-root" class="panel-body">
+            <div class="banner info">点击「拉取高遗忘难卡」，自动按遗忘次数降序捞出需要重构的顽固卡片。</div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-head">
+            <span class="panel-title">Refactor Mode 输入清单（复制发给 AI）</span>
+          </div>
+          <textarea id="hard-md-output" class="md-editor" readonly placeholder="拉取后将在此生成带原 [card-id] 的标准化重构清单..."></textarea>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 3: SETTINGS ==================== -->
+    <section id="view-settings" class="view-section">
+      <div class="settings-card">
+        <h3 style="margin-top:0;">服务端配置与会话凭据</h3>
+        <div id="settings-kv" class="kv-list" style="margin-bottom:16px;"></div>
+        <hr style="border:none;border-top:1px solid var(--border-muted);margin:14px 0;" />
+        <h4 style="margin:0 0 8px;">当前浏览器会话临时绘图凭据（仅存内存，刷新即清除）</h4>
+        <p style="font-size:12.5px;color:var(--fg-muted);margin:0 0 10px;">
+          若未在服务端环境变量中配置 <code>AI_ANKI_PLOT_PASSWORD</code>，可在此临时输入以便在手机或电脑预览云端绘图：
+        </p>
+        <div style="display:grid;gap:10px;max-width:440px;">
+          <label class="field-item">
+            Plot Server URL（留空使用 config.toml 默认值）
+            <input id="sess-plot-url" class="gh-input" type="text" placeholder="https://..." />
+          </label>
+          <label class="field-item">
+            Plot 访问密码（Session 内存）
+            <input id="sess-plot-password" class="gh-input" type="password" placeholder="输入主站/绘图密码" />
+          </label>
+          <label class="field-item">
+            或 Plot Bearer Token（可选）
+            <input id="sess-plot-token" class="gh-input" type="password" placeholder="Bearer token" />
+          </label>
+          <div>
+            <button class="gh-btn gh-btn-sm" type="button" onclick="showToast('会话凭据已暂存于当前页面内存')">确认暂存</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="mobile-bottom-bar" class="mobile-bottom-bar">
+    <button class="gh-btn gh-btn-sm" type="button" onclick="runDrySync()">Diff 预演</button>
+    <button class="gh-btn gh-btn-sm" type="button" onclick="runPreview()">渲染预览</button>
+    <button class="gh-btn gh-btn-sm gh-btn-primary" type="button" onclick="runRealSync()">同步到 Anki</button>
+  </div>
+
+  <div id="lightbox" class="lightbox" onclick="this.classList.remove('open')">
+    <img id="lightbox-img" src="" alt="zoom" />
+  </div>
+  <div id="toast" class="toast"></div>
+
+  <script>
+    var currentFilePath = "";
+    var currentFiles = [];
+    var busy = false;
+
+    function showToast(msg) {
+      var el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      setTimeout(function () { el.classList.remove("show"); }, 2400);
+    }
+
+    function escapeHtml(s) {
+      return String(s || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function toggleTheme() {
+      var cur = document.documentElement.getAttribute("data-theme") || "light";
+      var next = cur === "dark" ? "light" : "dark";
+      document.documentElement.setAttribute("data-theme", next);
+      try { localStorage.setItem("ai_anki_ui_theme", next); } catch (e) {}
+    }
+
+    function switchView(name) {
+      document.querySelectorAll(".gh-nav-btn").forEach(function (b) {
+        b.classList.toggle("active", b.getAttribute("data-view") === name);
+      });
+      document.querySelectorAll(".view-section").forEach(function (s) {
+        s.classList.toggle("active", s.id === "view-" + name);
+      });
+      var bar = document.getElementById("mobile-bottom-bar");
+      if (bar) bar.style.display = (name === "studio") ? "" : "none";
+    }
+
+    function switchMobilePane(pane) {
+      var ed = document.getElementById("pane-editor");
+      var fb = document.getElementById("pane-feedback");
+      if (pane === "editor") {
+        ed.classList.remove("mobile-hidden");
+        fb.classList.add("mobile-hidden");
+      } else {
+        ed.classList.add("mobile-hidden");
+        fb.classList.remove("mobile-hidden");
+      }
+      document.querySelectorAll("[data-mpane]").forEach(function (b) {
+        b.classList.toggle("gh-btn-accent", b.getAttribute("data-mpane") === pane);
+      });
+    }
+
+    function switchResultTab(tab) {
+      document.querySelectorAll("[data-rtab]").forEach(function (b) {
+        b.classList.toggle("active", b.getAttribute("data-rtab") === tab);
+      });
+      ["preview", "diff", "logs"].forEach(function (t) {
+        document.getElementById("rtab-" + t).style.display = (t === tab) ? "block" : "none";
+      });
+      if (window.innerWidth < 960) switchMobilePane("feedback");
+    }
+
+    function toggleParams() {
+      document.getElementById("params-grid").classList.toggle("open");
+    }
+
+    function updateEditorMeta() {
+      var text = document.getElementById("md-editor").value;
+      var lines = text ? text.split("\n").length : 0;
+      document.getElementById("editor-meta").textContent = lines + " 行 · " + text.length + " 字符";
+    }
+
+    async function apiJson(url, method, body) {
+      var opts = { method: method || "GET", headers: {} };
+      if (body !== undefined) {
+        opts.headers["Content-Type"] = "application/json";
+        opts.body = JSON.stringify(body);
+      }
+      var res = await fetch(url, opts);
+      var data = await res.json().catch(function () { return { ok: false, error: "响应非 JSON" }; });
+      if (!res.ok && !data.anki_offline && !data.blocked_by_lint) {
+        throw new Error(data.error || ("HTTP " + res.status));
+      }
+      return data;
+    }
+
+    function collectOptions(extra) {
+      var payload = {
+        markdown: document.getElementById("md-editor").value,
+        source_path: currentFilePath || "",
+        deck: document.getElementById("opt-deck").value.trim(),
+        theme: document.getElementById("opt-theme").value,
+        image_format: document.getElementById("opt-format").value,
+        max_width: parseInt(document.getElementById("opt-max-width").value || "1200", 10),
+        enable_plot: document.getElementById("opt-enable-plot").checked,
+        trigger_anki_sync: document.getElementById("opt-trigger-sync").checked,
+        prune: document.getElementById("opt-prune").checked,
+        fallback_apkg: document.getElementById("opt-fallback").checked,
+        force: document.getElementById("opt-force").checked,
+        plot_url: document.getElementById("sess-plot-url").value.trim(),
+        plot_password: document.getElementById("sess-plot-password").value,
+        plot_token: document.getElementById("sess-plot-token").value.trim()
+      };
+      if (extra) {
+        Object.keys(extra).forEach(function (k) { payload[k] = extra[k]; });
+      }
+      return payload;
+    }
+
+    async function refreshStatus() {
+      try {
+        var st = await apiJson("/api/status");
+        var dot = document.getElementById("anki-dot");
+        var txt = document.getElementById("anki-status-text");
+        if (st.anki_connect.online) {
+          dot.className = "dot online";
+          txt.textContent = "AnkiConnect v" + st.anki_connect.version;
+        } else {
+          dot.className = "dot offline";
+          txt.textContent = "AnkiConnect 离线";
+        }
+        var cfg = st.config || {};
+        if (cfg.default_deck && !document.getElementById("opt-deck").dataset.touched) {
+          document.getElementById("opt-deck").value = cfg.default_deck;
+        }
+        if (cfg.theme) document.getElementById("opt-theme").value = cfg.theme;
+        if (cfg.image_format) document.getElementById("opt-format").value = cfg.image_format;
+        if (cfg.max_width) document.getElementById("opt-max-width").value = cfg.max_width;
+        document.getElementById("opt-trigger-sync").checked = !!cfg.trigger_anki_sync;
+
+        var kv = document.getElementById("settings-kv");
+        kv.innerHTML = [
+          ["工作区目录", escapeHtml(st.workspace)],
+          ["可写卡片目录", escapeHtml(st.cards_dir)],
+          ["AnkiConnect 地址", escapeHtml(st.anki_connect.url)],
+          ["Plot Renderer 地址", escapeHtml(cfg.plot_url || "(未设置)")],
+          ["Plot 服务端凭据", cfg.has_plot_auth ? "已从环境/.env加载" : "未在服务端配置（可在下方会话填密码）"],
+          ["当前默认主题", escapeHtml(cfg.theme)],
+          ["自动云同步默认", cfg.trigger_anki_sync ? "开启" : "关闭"]
+        ].map(function (pair) {
+          return '<div class="kv-k">' + pair[0] + '</div><div><code>' + pair[1] + '</code></div>';
+        }).join("");
+      } catch (e) {
+        showToast("状态检测失败: " + e.message);
+      }
+    }
+
+    async function loadFilesList(selectPath) {
+      try {
+        var res = await apiJson("/api/files");
+        currentFiles = res.files || [];
+        var sel = document.getElementById("file-select");
+        sel.innerHTML = '<option value="">(未选择文件 · 自由粘贴草稿)</option>';
+        currentFiles.forEach(function (f) {
+          var opt = document.createElement("option");
+          opt.value = f.path;
+          var ro = f.writable ? "" : " [只读示例]";
+          opt.textContent = f.path + " (" + f.card_count + "张)" + ro;
+          sel.appendChild(opt);
+        });
+        if (selectPath) sel.value = selectPath;
+      } catch (e) {
+        showToast("读取文件列表失败: " + e.message);
+      }
+    }
+
+    async function onSelectFile() {
+      var val = document.getElementById("file-select").value;
+      currentFilePath = val;
+      if (!val) return;
+      try {
+        var res = await apiJson("/api/file?path=" + encodeURIComponent(val));
+        document.getElementById("md-editor").value = res.content || "";
+        updateEditorMeta();
+        document.getElementById("save-file-btn").disabled = !res.writable;
+        showToast("已加载 " + res.path);
+      } catch (e) {
+        showToast("读取失败: " + e.message);
+      }
+    }
+
+    async function createNewFile() {
+      var name = prompt("请输入新章节文件名（将存放在 cards/ 目录下，例如 ch01.md 或 circuits/ch04.md）：", "ch01.md");
+      if (!name) return;
+      if (!/\.(md|markdown)$/i.test(name)) name += ".md";
+      var template = "# 牌组：期末复习\n\n## [demo-01] 示例卡片\n- 类型: 概念(问答) | 标签: 示例\n\n**问**：问题内容？\n\n**答**：解答内容。\n";
+      try {
+        var res = await apiJson("/api/file", "POST", { path: name, content: template });
+        currentFilePath = res.path;
+        document.getElementById("md-editor").value = template;
+        updateEditorMeta();
+        await loadFilesList(res.path);
+        document.getElementById("save-file-btn").disabled = false;
+        showToast("已创建 " + res.path);
+      } catch (e) {
+        showToast("创建失败: " + e.message);
+      }
+    }
+
+    async function saveCurrentFile() {
+      var target = currentFilePath;
+      if (!target || !target.startsWith("cards/")) {
+        target = prompt("当前为只读示例或草稿，请输入要保存到 cards/ 下的文件名：", "draft.md");
+        if (!target) return;
+        if (!/\.(md|markdown)$/i.test(target)) target += ".md";
+      }
+      try {
+        var res = await apiJson("/api/file", "POST", {
+          path: target,
+          content: document.getElementById("md-editor").value
+        });
+        currentFilePath = res.path;
+        await loadFilesList(res.path);
+        document.getElementById("save-file-btn").disabled = false;
+        showToast("已保存 " + res.path + " (" + res.card_count + " 张)");
+      } catch (e) {
+        showToast("保存失败: " + e.message);
+      }
+    }
+
+    async function pasteFromClipboard() {
+      try {
+        var txt = await navigator.clipboard.readText();
+        if (!txt) { showToast("剪贴板为空"); return; }
+        document.getElementById("md-editor").value = txt;
+        updateEditorMeta();
+        showToast("已粘贴 " + txt.length + " 字符");
+      } catch (e) {
+        showToast("浏览器未授权读取剪贴板，请直接在编辑器内粘贴 (Ctrl+V)");
+      }
+    }
+
+    function renderIssuesHtml(issues) {
+      if (!issues) return "";
+      var errs = issues.errors || [];
+      var warns = issues.warnings || [];
+      if (!errs.length && !warns.length) {
+        return '<div class="banner success">Lint 体检通过：0 error，0 warning</div>';
+      }
+      var html = "";
+      if (errs.length) {
+        html += '<div class="banner danger"><strong>Errors (' + errs.length + ')</strong><ul>' +
+          errs.map(function (i) { return '<li><code>' + escapeHtml(i.formatted) + '</code></li>'; }).join("") + '</ul></div>';
+      }
+      if (warns.length) {
+        html += '<div class="banner warn"><strong>Warnings (' + warns.length + ')</strong><ul>' +
+          warns.map(function (i) { return '<li><code>' + escapeHtml(i.formatted) + '</code></li>'; }).join("") + '</ul></div>';
+      }
+      return html;
+    }
+
+    function setBadge(text, cls) {
+      var el = document.getElementById("feedback-badge");
+      el.textContent = text;
+      el.className = "badge " + (cls || "");
+    }
+
+    async function runPreview() {
+      if (busy) return;
+      busy = true;
+      setBadge("渲染中...", "update");
+      try {
+        var data = await apiJson("/api/preview", "POST", collectOptions());
+        switchResultTab("preview");
+        var root = document.getElementById("preview-cards-root");
+        var html = renderIssuesHtml(data.issues);
+        if (!data.cards || !data.cards.length) {
+          html += '<div class="banner warn">未解析到任何卡片，请检查是否包含 <code>## 标题</code>。</div>';
+          root.innerHTML = html;
+          setBadge("0 张卡片", "");
+          return;
+        }
+        html += '<div class="preview-stage">';
+        data.cards.forEach(function (c, idx) {
+          var mediaInfo = "";
+          if (c.media && c.media.length) {
+            mediaInfo = c.media.map(function (m) {
+              var origKb = m.original_bytes ? (m.original_bytes / 1024).toFixed(1) + "KB" : "?";
+              var compKb = (m.compressed_bytes / 1024).toFixed(1) + "KB";
+              return '<span class="badge">' + escapeHtml(m.source_kind) + ': ' + origKb + ' → ' + compKb + '</span>';
+            }).join(" ");
+          }
+          var backPart = c.back_html
+            ? '<hr class="studio-card-divider"><div class="studio-card-body">' + c.back_html + '</div>'
+            : '';
+          var extraPart = c.extra_html
+            ? '<details class="ai-extra-box" open><summary>解析 / 避坑提示</summary><div>' + c.extra_html + '</div></details>'
+            : '';
+          var tagsPart = (c.tags || []).map(function (t) {
+            return '<span class="badge">#' + escapeHtml(t) + '</span>';
+          }).join(" ");
+
+          html += '<article class="studio-card">' +
+            '<div class="studio-card-head">' +
+              '<span class="studio-card-deck">' + escapeHtml(c.deck) + '</span>' +
+              '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">' +
+                (c.category ? '<span class="badge update">' + escapeHtml(c.category) + '</span>' : '') +
+                '<span class="badge">#' + (idx + 1) + ' · ' + escapeHtml(c.card_id) + ' (' + escapeHtml(c.card_type) + ')</span>' +
+                mediaInfo +
+              '</div>' +
+            '</div>' +
+            '<div class="studio-card-body">' + c.front_html + '</div>' +
+            backPart + extraPart +
+            (tagsPart ? '<div style="margin-top:10px;display:flex;gap:5px;flex-wrap:wrap;">' + tagsPart + '</div>' : '') +
+          '</article>';
+        });
+        html += '</div>';
+        root.innerHTML = html;
+        setBadge("预览 " + data.card_count + " 张", "add");
+
+        root.querySelectorAll("img").forEach(function (img) {
+          img.addEventListener("click", function () {
+            document.getElementById("lightbox-img").src = img.src;
+            document.getElementById("lightbox").classList.add("open");
+          });
+        });
+        if (window.MathJax && window.MathJax.typesetPromise) {
+          window.MathJax.typesetPromise([root]).catch(function () {});
+        }
+      } catch (e) {
+        switchResultTab("logs");
+        document.getElementById("logs-root").innerHTML = '<div class="banner danger">预览失败: ' + escapeHtml(e.message) + '</div>';
+        setBadge("渲染失败", "delete");
+      } finally {
+        busy = false;
+      }
+    }
+
+    async function runDrySync(extraOpts) {
+      if (busy) return;
+      busy = true;
+      setBadge("预演中...", "update");
+      try {
+        var payload = collectOptions(Object.assign({ dry_run: true }, extraOpts || {}));
+        var data = await apiJson("/api/sync", "POST", payload);
+        switchResultTab("diff");
+        var root = document.getElementById("diff-root");
+        var html = renderIssuesHtml(data.issues);
+
+        if (data.blocked_by_lint) {
+          html += '<div class="banner danger">' + escapeHtml(data.message) + '</div>';
+          root.innerHTML = html;
+          setBadge("Lint 拦截", "delete");
+          return;
+        }
+        if (data.anki_offline) {
+          html += '<div class="banner warn">AnkiConnect 当前离线（' + escapeHtml(data.error) + '），无法计算 Anki 差量；仍可点击「渲染预览」或「导出 .apkg」。</div>';
+          root.innerHTML = html;
+          setBadge("Anki 离线", "recreate");
+          return;
+        }
+        var sum = data.summary || {};
+        html += '<div class="banner info"><strong>预演统计（共 ' + data.card_count + ' 张）：</strong> ' +
+          '新增 <span class="badge add">' + (sum.add || 0) + '</span> ' +
+          '更新 <span class="badge update">' + (sum.update || 0) + '</span> ' +
+          '跳过 <span class="badge">' + (sum.skip || 0) + '</span> ' +
+          '删除 <span class="badge delete">' + (sum.delete || 0) + '</span> ' +
+          '重建 <span class="badge recreate">' + (sum.recreate || 0) + '</span>' +
+          '</div>';
+
+        html += '<table class="diff-table"><thead><tr><th>动作</th><th>Card ID</th><th>目标牌组</th><th>说明</th></tr></thead><tbody>';
+        (data.actions || []).forEach(function (a) {
+          html += '<tr><td><span class="badge ' + escapeHtml(a.kind) + '">' + escapeHtml(a.kind) + '</span></td>' +
+            '<td><code>' + escapeHtml(a.card_id) + '</code></td>' +
+            '<td>' + escapeHtml(a.deck) + '</td>' +
+            '<td>' + escapeHtml(a.reason || (a.note_id ? 'note #' + a.note_id : '-')) + '</td></tr>';
+        });
+        html += '</tbody></table>';
+        root.innerHTML = html;
+        setBadge("预演完成", "update");
+      } catch (e) {
+        switchResultTab("logs");
+        document.getElementById("logs-root").innerHTML = '<div class="banner danger">预演失败: ' + escapeHtml(e.message) + '</div>';
+        setBadge("预演失败", "delete");
+      } finally {
+        busy = false;
+      }
+    }
+
+    async function runRealSync(extraOpts) {
+      if (busy) return;
+      busy = true;
+      setBadge("同步中...", "update");
+      try {
+        var payload = collectOptions(Object.assign({ dry_run: false }, extraOpts || {}));
+        var data = await apiJson("/api/sync", "POST", payload);
+        switchResultTab("logs");
+        var root = document.getElementById("logs-root");
+        var html = renderIssuesHtml(data.issues);
+
+        if (data.blocked_by_lint) {
+          html += '<div class="banner danger">' + escapeHtml(data.message) + '</div>';
+          root.innerHTML = html;
+          setBadge("Lint 拦截", "delete");
+          return;
+        }
+        if (data.anki_offline) {
+          html += '<div class="banner warn"><strong>AnkiConnect 未连接：</strong><pre style="white-space:pre-wrap;margin:6px 0;">' + escapeHtml(data.error) + '</pre></div>';
+          if (data.fallback) {
+            html += '<div class="banner success">已自动为你生成兜底离线包：' +
+              '<a class="gh-btn gh-btn-sm gh-btn-primary" href="' + escapeHtml(data.fallback.download_url) + '" download>' +
+              '下载 ' + escapeHtml(data.fallback.filename) + ' (' + (data.fallback.bytes / 1024).toFixed(1) + ' KB)</a></div>';
+          }
+          root.innerHTML = html;
+          setBadge("兜底导出", "recreate");
+          return;
+        }
+        var cloudMsg = data.synced_cloud ? "，且已自动触发云端同步！" : "（未触发云端同步）";
+        html += '<div class="banner success"><strong>写入成功（共 ' + data.card_count + ' 张）' + cloudMsg + '</strong><br>统计：<code>' + escapeHtml(JSON.stringify(data.summary)) + '</code></div>';
+        root.innerHTML = html;
+        setBadge("同步成功", "add");
+        refreshStatus();
+        showToast("Anki 同步完成");
+      } catch (e) {
+        switchResultTab("logs");
+        document.getElementById("logs-root").innerHTML = '<div class="banner danger">同步失败: ' + escapeHtml(e.message) + '</div>';
+        setBadge("同步失败", "delete");
+      } finally {
+        busy = false;
+      }
+    }
+
+    async function syncEntireCardsDir() {
+      if (!confirm("确定扫描并同步 cards/ 目录下的全部 Markdown 文件吗？")) return;
+      await runRealSync({ paths: ["cards"] });
+    }
+
+    async function runBuildApkg() {
+      if (busy) return;
+      busy = true;
+      setBadge("打包中...", "update");
+      try {
+        var payload = collectOptions({ name: currentFilePath ? currentFilePath.split("/").pop().replace(/\.(md|markdown)$/i, "") : "ai_anki_cards" });
+        var data = await apiJson("/api/build", "POST", payload);
+        switchResultTab("logs");
+        var html = renderIssuesHtml(data.issues);
+        html += '<div class="banner success">' +
+          '<strong>.apkg 编译成功：</strong>' + data.note_count + ' 条笔记，' + data.media_count + ' 张插图（' + (data.bytes / 1024).toFixed(1) + ' KB）' +
+          '<div style="margin-top:8px;"><a class="gh-btn gh-btn-primary" href="' + escapeHtml(data.download_url) + '" download>下载 ' + escapeHtml(data.filename) + '</a></div>' +
+          '</div>';
+        document.getElementById("logs-root").innerHTML = html;
+        setBadge("打包成功", "add");
+      } catch (e) {
+        switchResultTab("logs");
+        document.getElementById("logs-root").innerHTML = '<div class="banner danger">打包失败: ' + escapeHtml(e.message) + '</div>';
+        setBadge("打包失败", "delete");
+      } finally {
+        busy = false;
+      }
+    }
+
+    async function fetchHardCards() {
+      try {
+        var data = await apiJson("/api/export-hard", "POST", {
+          deck: document.getElementById("hard-deck").value.trim(),
+          min_lapses: parseInt(document.getElementById("hard-min-lapses").value || "3", 10),
+          limit: parseInt(document.getElementById("hard-limit").value || "20", 10),
+          include_leech: document.getElementById("hard-leech").checked,
+          query: document.getElementById("hard-query").value.trim()
+        });
+        document.getElementById("hard-count-badge").textContent = data.count + " 张";
+        document.getElementById("hard-md-output").value = data.markdown || "";
+        var root = document.getElementById("hard-list-root");
+        if (!data.hard_cards || !data.hard_cards.length) {
+          root.innerHTML = '<div class="banner success">太棒了，当前没有达到阈值的顽固难卡！</div>';
+          return;
+        }
+        root.innerHTML = data.hard_cards.map(function (c) {
+          return '<div class="hard-item">' +
+            '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:4px;">' +
+              '<strong><code>[' + escapeHtml(c.card_id) + ']</code></strong>' +
+              '<span class="badge delete">遗忘 ' + c.lapses + ' 次 · 复习 ' + c.reps + ' 次</span>' +
+            '</div>' +
+            '<div style="font-size:12px;color:var(--fg-muted);margin-bottom:4px;">' + escapeHtml(c.deck) + ' · ' + escapeHtml(c.card_kind) + '</div>' +
+            '<div style="font-size:13px;">' + escapeHtml((c.front || "").slice(0, 140)) + '</div>' +
+          '</div>';
+        }).join("");
+        showToast("已捞出 " + data.count + " 张难卡");
+      } catch (e) {
+        document.getElementById("hard-list-root").innerHTML = '<div class="banner danger">' + escapeHtml(e.message) + '</div>';
+      }
+    }
+
+    async function copyHardMarkdown() {
+      var txt = document.getElementById("hard-md-output").value;
+      if (!txt.trim()) { showToast("请先拉取难卡"); return; }
+      try {
+        await navigator.clipboard.writeText(txt);
+        showToast("已复制 Refactor 清单，可直接发给 AI");
+      } catch (e) {
+        document.getElementById("hard-md-output").select();
+        document.execCommand("copy");
+        showToast("已复制到剪贴板");
+      }
+    }
+
+    document.getElementById("opt-deck").addEventListener("input", function () {
+      this.dataset.touched = "1";
+    });
+
+    (async function init() {
+      await refreshStatus();
+      await loadFilesList();
+      if (currentFiles.length) {
+        var first = currentFiles.find(function (f) { return f.writable; }) || currentFiles[0];
+        document.getElementById("file-select").value = first.path;
+        await onSelectFile();
+      }
+    })();
+  </script>
+</body>
+</html>
