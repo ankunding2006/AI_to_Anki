@@ -149,13 +149,31 @@ class WebStudioContext:
             "content": target.read_text(encoding="utf-8"),
         }
 
-    def save_file(self, rel_path: str, content: str) -> dict[str, Any]:
+    def _normalize_cards_path(self, rel_path: str) -> Path:
         norm = (rel_path or "").strip().replace("\\", "/")
         if norm.startswith("examples/"):
-            raise ApiError(HTTPStatus.FORBIDDEN, "examples/ 为只读示例目录，禁止写入")
-        if norm and not norm.startswith(("cards/", "/", "../")) and ".." not in norm.split("/"):
+            raise ApiError(HTTPStatus.FORBIDDEN, "examples/ 为只读示例目录，禁止修改")
+        if (
+            norm
+            and not norm.startswith(("cards/", "/", "../"))
+            and ".." not in norm.split("/")
+            and ":" not in norm.split("/")[0]
+        ):
             norm = f"cards/{norm}"
-        target = self.resolve_md_path(norm, write=True)
+        return self.resolve_md_path(norm, write=True)
+
+    def _prune_empty_cards_dirs(self, start_dir: Path) -> None:
+        cards_root = self.cards_dir.resolve()
+        cur = start_dir.resolve()
+        while cur != cards_root and self._is_within(cur, cards_root):
+            if cur.is_dir() and not any(cur.iterdir()):
+                cur.rmdir()
+                cur = cur.parent
+            else:
+                break
+
+    def save_file(self, rel_path: str, content: str) -> dict[str, Any]:
+        target = self._normalize_cards_path(rel_path)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
         cards = parse_markdown(content, source_file=str(target))
@@ -165,6 +183,32 @@ class WebStudioContext:
             "size": target.stat().st_size,
             "card_count": len(cards),
         }
+
+    def delete_file(self, rel_path: str) -> dict[str, Any]:
+        target = self._normalize_cards_path(rel_path)
+        if not target.is_file():
+            raise ApiError(HTTPStatus.NOT_FOUND, f"文件不存在: {rel_path}")
+        rel = target.relative_to(self.workspace_dir).as_posix()
+        target.unlink()
+        self._prune_empty_cards_dirs(target.parent)
+        return {"ok": True, "deleted": rel}
+
+    def rename_file(self, old_path: str, new_path: str) -> dict[str, Any]:
+        src = self._normalize_cards_path(old_path)
+        dst = self._normalize_cards_path(new_path)
+        if not src.is_file():
+            raise ApiError(HTTPStatus.NOT_FOUND, f"源文件不存在: {old_path}")
+        if src == dst:
+            raise ApiError(HTTPStatus.BAD_REQUEST, "新旧文件路径相同")
+        if dst.exists():
+            dst_rel = dst.relative_to(self.workspace_dir).as_posix()
+            raise ApiError(HTTPStatus.CONFLICT, f"目标文件已存在: {dst_rel}")
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        src.rename(dst)
+        self._prune_empty_cards_dirs(src.parent)
+        old_rel = src.relative_to(self.workspace_dir).as_posix()
+        new_rel = dst.relative_to(self.workspace_dir).as_posix()
+        return {"ok": True, "old_path": old_rel, "new_path": new_rel, "path": new_rel}
 
     def get_status(self) -> dict[str, Any]:
         cfg = self.get_config()
@@ -618,6 +662,17 @@ class _StudioHandler(BaseHTTPRequestHandler):
                 res = self.server.studio.save_file(str(payload.get("path") or ""), str(payload.get("content") or ""))
                 self._send_json(HTTPStatus.OK, res)
                 return
+            if route == "/api/file/rename":
+                res = self.server.studio.rename_file(
+                    str(payload.get("old_path") or ""),
+                    str(payload.get("new_path") or ""),
+                )
+                self._send_json(HTTPStatus.OK, res)
+                return
+            if route == "/api/file/delete":
+                res = self.server.studio.delete_file(str(payload.get("path") or ""))
+                self._send_json(HTTPStatus.OK, res)
+                return
             if route == "/api/lint":
                 self._send_json(HTTPStatus.OK, self.server.studio.handle_lint(payload))
                 return
@@ -632,6 +687,25 @@ class _StudioHandler(BaseHTTPRequestHandler):
                 return
             if route == "/api/export-hard":
                 self._send_json(HTTPStatus.OK, self.server.studio.handle_export_hard(payload))
+                return
+            self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": f"未知接口: {route}"})
+        except ApiError as exc:
+            self._send_json(exc.status, {"ok": False, "error": exc.message})
+        except Exception as exc:
+            traceback.print_exc()
+            self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"ok": False, "error": f"服务器内部错误: {exc}"})
+
+    def do_DELETE(self) -> None:
+        parsed = urllib.parse.urlparse(self.path)
+        route = parsed.path
+        qs = urllib.parse.parse_qs(parsed.query)
+        try:
+            if route == "/api/file":
+                rel = (qs.get("path") or [""])[0]
+                if not rel and int(self.headers.get("Content-Length", "0") or "0") > 0:
+                    rel = str(self._read_json_body().get("path") or "")
+                res = self.server.studio.delete_file(rel)
+                self._send_json(HTTPStatus.OK, res)
                 return
             self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": f"未知接口: {route}"})
         except ApiError as exc:

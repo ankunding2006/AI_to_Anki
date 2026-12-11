@@ -170,6 +170,79 @@ trigger_anki_sync = true
         assert r_hard["count"] == 1
         assert r_hard["hard_cards"][0]["lapses"] == 6
         assert "## [" in r_hard["markdown"]
+
+        # 9. Full CRUD (create -> rename -> list -> delete -> 404) & security boundaries
+        assert (
+            requests.post(
+                f"{base}/api/file",
+                json={"path": "sub/temp_crud.md", "content": "# 牌组：临时\n\n## [tmp-1] 测试\n**问**：a\n**答**：b\n"},
+                timeout=5,
+            ).status_code
+            == 200
+        )
+        assert (
+            requests.post(
+                f"{base}/api/file/rename",
+                json={"old_path": "cards/sub/temp_crud.md", "new_path": "cards/ch01.md"},
+                timeout=5,
+            ).status_code
+            == 409
+        )
+        assert (
+            requests.post(
+                f"{base}/api/file/rename",
+                json={"old_path": "cards/sub/temp_crud.md", "new_path": "../evil.md"},
+                timeout=5,
+            ).status_code
+            == 403
+        )
+        r_ren = requests.post(
+            f"{base}/api/file/rename",
+            json={"old_path": "cards/sub/temp_crud.md", "new_path": "renamed_crud.md"},
+            timeout=5,
+        )
+        assert r_ren.status_code == 200
+        assert r_ren.json()["path"] == "cards/renamed_crud.md"
+        assert not (ws / "cards" / "sub").exists()
+
+        files_after_ren = requests.get(f"{base}/api/files", timeout=5).json()["files"]
+        assert any(f["path"] == "cards/renamed_crud.md" for f in files_after_ren)
+        assert not any(f["path"] == "cards/sub/temp_crud.md" for f in files_after_ren)
+
+        assert requests.delete(f"{base}/api/file", params={"path": "examples/demo.md"}, timeout=5).status_code == 403
+        assert requests.delete(f"{base}/api/file", params={"path": "../config.toml"}, timeout=5).status_code == 403
+        assert (
+            requests.post(
+                f"{base}/api/file/delete",
+                json={"path": "examples/demo.md"},
+                timeout=5,
+            ).status_code
+            == 403
+        )
+
+        r_del = requests.delete(f"{base}/api/file", params={"path": "cards/renamed_crud.md"}, timeout=5)
+        assert r_del.status_code == 200
+        assert r_del.json()["deleted"] == "cards/renamed_crud.md"
+        assert requests.get(f"{base}/api/file", params={"path": "cards/renamed_crud.md"}, timeout=5).status_code == 404
+        assert requests.delete(f"{base}/api/file", params={"path": "cards/renamed_crud.md"}, timeout=5).status_code == 404
+
+        # Also exercise POST /api/file/delete
+        assert (
+            requests.post(
+                f"{base}/api/file",
+                json={"path": "cards/temp_post_del.md", "content": "# 牌组：临时\n\n## [tmp-2] 测试\n**问**：a\n**答**：b\n"},
+                timeout=5,
+            ).status_code
+            == 200
+        )
+        r_post_del = requests.post(
+            f"{base}/api/file/delete",
+            json={"path": "cards/temp_post_del.md"},
+            timeout=5,
+        )
+        assert r_post_del.status_code == 200
+        assert r_post_del.json()["deleted"] == "cards/temp_post_del.md"
+        assert requests.get(f"{base}/api/file", params={"path": "cards/temp_post_del.md"}, timeout=5).status_code == 404
     finally:
         srv.shutdown()
         srv.server_close()
