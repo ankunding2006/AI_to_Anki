@@ -2048,12 +2048,16 @@
             el("optSyncCloud").checked = Boolean(cfg.trigger_anki_sync);
           }
 
+          const accessUrls = Array.isArray(st.access_urls) && st.access_urls.length
+            ? st.access_urls.join("  |  ")
+            : "仅本机 127.0.0.1";
           const rows = [
             ["工作区根目录", st.workspace || ""],
             ["AnkiConnect 状态", ac.online ? `在线 (v${ac.version}) · ${ac.url}` : `离线 (${ac.error || ac.url})`],
             ["云端绘图服务", `${cfg.plot_url || "未配置"} · ${cfg.has_plot_auth ? "已加载环境变量/配置鉴权" : "未检测到凭据"}`],
             ["图片压缩策略", `${cfg.image_format} · 最大宽度 ${cfg.max_width}px · 质量 ${cfg.webp_quality}`],
             ["默认主题与牌组", `${cfg.theme} · ${cfg.default_deck}`],
+            ["手机 / 局域网访问地址", accessUrls],
             ["当前访问地址", window.location.origin],
           ];
           el("settingsKvList").innerHTML = rows

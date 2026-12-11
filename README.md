@@ -60,10 +60,13 @@ AI_to_Anki/
 │   ├── state.py / anki_connect.py # AnkiConnect v6 增量同步与难卡导出
 │   ├── apkg_exporter.py           # 基于 genanki 的确定性 GUID .apkg 打包器
 │   ├── config.py / cli.py         # config.toml + .env + CLI 配置整合
+├── cards/                         # 默认卡片章节目录（Web Studio 可写）
 ├── deploy/anki-sync/              # 自建官方 Anki Sync Server (Docker + Nginx 模板)
-├── examples/                      # 示例卡片（sample_cards.md）
+├── examples/                      # 示例卡片（sample_cards.md，只读受保护）
+├── scripts/                       # Windows PowerShell 后台启停脚本 (start_ui_bg.ps1 / stop_ui.ps1)
 ├── tests/                         # 单元测试与端到端 Mock 验证
-├── config.example.toml            # 本地配置文件模板
+├── .env.example / config.example.toml  # 环境变量与本地配置模板
+├── start_ui.bat / start_ui.sh     # Windows / macOS / Linux 一键启动脚本
 ├── pyproject.toml / requirements.txt
 └── LICENSE
 ```
@@ -72,11 +75,21 @@ AI_to_Anki/
 
 ## 快速开始
 
-### 1. 安装与配置
+### 1. 一键初始化与环境体检（推荐开发者 / 新装用户）
 
+```bash
+# 一键生成 cards/、config.toml 与 .env（不会覆盖已有配置；加 --with-starter 可生成入门卡片）
+python -m ai_anki init --with-starter
+
+# 运行环境体检（检查 Python、依赖、配置文件、AnkiConnect、云端绘图与局域网/Tailscale 访问地址）
+python -m ai_anki doctor
+```
+
+如需手动安装与配置：
 ```bash
 pip install -r requirements.txt
 cp config.example.toml config.toml
+cp .env.example .env
 ```
 
 编辑 `config.toml`（或在环境变量 / `.env` 中设置 `AI_ANKI_PLOT_URL`、`AI_ANKI_PLOT_PASSWORD`）：
@@ -92,16 +105,29 @@ theme = "minimal"
 trigger_anki_sync = true
 ```
 
-### 2. Web Studio 可视化控制台（推荐日常使用）
+### 2. Web Studio 一键启动（日常推荐使用）
 
-双击根目录 [start_ui.bat](start_ui.bat) 或运行命令启动本地 Web 控制台（默认监听 `0.0.0.0:18766`）：
+内置跨平台一键启动脚本会自动检测虚拟环境（`.venv`）、创建 `cards/`、补充默认配置、安装缺失依赖并防端口冲突：
 
-```bash
-python -m ai_anki ui --host 0.0.0.0 --port 18766 --open
-```
+- **Windows（前台，推荐直接双击）**：双击 [start_ui.bat](start_ui.bat)（若端口已在运行则直接打开浏览器，不报端口冲突）。
+- **Windows（后台常驻服务 / 一键停服）**：
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File .\scripts\start_ui_bg.ps1          # 后台启动并输出手机访问地址
+  powershell -ExecutionPolicy Bypass -File .\scripts\start_ui_bg.ps1 -Restart # 重启后台服务
+  powershell -ExecutionPolicy Bypass -File .\scripts\stop_ui.ps1              # 停止后台服务
+  ```
+- **macOS / Linux**：
+  ```bash
+  chmod +x start_ui.sh
+  ./start_ui.sh
+  ```
+- **命令行直接启动**：
+  ```bash
+  python -m ai_anki ui --host 0.0.0.0 --port 18766 --open
+  ```
 
 - **本机访问**：`http://127.0.0.1:18766`
-- **手机远程访问（Tailscale / 组网内网）**：在手机浏览器打开 `http://<电脑Tailscale_IP>:18766`，采用 Mobile-First 响应式布局（顶部紧凑导航、左侧 `100dvh` 滑出式文件抽屉、底部固定快捷操作栏及自定义无阻塞弹窗）：
+- **手机远程访问（Tailscale / 组网内网）**：服务启动时会自动探测并打印可用的 Tailscale / 局域网 IP（也可在 Web UI「设置」页直接查看），在手机浏览器打开即可。界面采用 Mobile-First 响应式布局（顶部紧凑导航、左侧 `100dvh` 滑出式文件抽屉、底部固定快捷操作栏及自定义无阻塞弹窗）：
   - **完整 `cards/` 章节管理（CRUD）**：支持在线**新建章节**、**编辑与 `Ctrl+S` 保存**、**重命名/移动**以及**删除章节**（并自动清理空子目录）；`examples/` 目录保持只读受保护，禁止跨目录路径访问。
   - **实时预览与双端工作流**：支持 Markdown 粘贴编辑、MathJax 公式 & 云端绘图 WebP 压缩预览（带大图点击灯箱）、`Diff` 预演、一键同步 Anki（离线时自动生成兜底 `.apkg`）以及难卡导出 (`export-hard`)。
 

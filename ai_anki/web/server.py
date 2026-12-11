@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import secrets
 import shutil
+import socket
 import tempfile
 import traceback
 import urllib.parse
@@ -41,6 +43,39 @@ ALLOWED_EXTS = {".md", ".markdown"}
 MAX_BODY_BYTES = 4 * 1024 * 1024  # 4 MB
 
 
+def _ip_priority(ip: str) -> tuple[int, str]:
+    if ip.startswith("100."):
+        return (0, ip)
+    if ip.startswith("192.168."):
+        return (1, ip)
+    if ip.startswith("10."):
+        return (2, ip)
+    if ip.startswith("172."):
+        return (3, ip)
+    return (4, ip)
+
+
+def discover_local_ips() -> list[str]:
+    """Return sorted non-loopback IPv4 addresses for LAN / Tailscale access hints."""
+    found: set[str] = set()
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ip = str(info[4][0])
+            if ip and not ip.startswith(("127.", "169.254.", "0.")):
+                found.add(ip)
+    except OSError:
+        pass
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("8.8.8.8", 80))
+            ip = str(s.getsockname()[0])
+            if ip and not ip.startswith(("127.", "169.254.", "0.")):
+                found.add(ip)
+    except OSError:
+        pass
+    return sorted(found, key=_ip_priority)
+
+
 class ApiError(Exception):
     """Structured HTTP API error."""
 
@@ -63,6 +98,7 @@ class WebStudioContext:
         self.cards_dir = (cards_dir or (self.workspace_dir / "cards")).resolve()
         self.examples_dir = (self.workspace_dir / "examples").resolve()
         self.config_path = config_path
+        self.bound_port: int | None = None
         self.cards_dir.mkdir(parents=True, exist_ok=True)
         self._download_dir = Path(tempfile.mkdtemp(prefix="ai_anki_dl_"))
         self._downloads: dict[str, tuple[Path, str]] = {}
@@ -244,6 +280,9 @@ class WebStudioContext:
                 "default_deck": cfg.default_deck,
                 "trigger_anki_sync": cfg.trigger_anki_sync,
             },
+            "access_urls": [f"http://{ip}:{self.bound_port}" for ip in discover_local_ips()]
+            if self.bound_port
+            else [],
         }
 
     def _parse_cards_from_payload(self, payload: dict[str, Any], cfg: AppConfig) -> list[CardSpec]:
@@ -558,6 +597,7 @@ class WebStudioServer(ThreadingHTTPServer):
     def __init__(self, server_address: tuple[str, int], context: WebStudioContext):
         self.studio = context
         super().__init__(server_address, _StudioHandler)
+        self.studio.bound_port = int(self.server_address[1])
 
 
 class _StudioHandler(BaseHTTPRequestHandler):
@@ -725,10 +765,25 @@ def run_web_studio(
 ) -> int:
     """Start the blocking Web Studio HTTP server until interrupted."""
     ctx = WebStudioContext(workspace_dir=workspace_dir, cards_dir=cards_dir, config_path=config_path)
-    srv = WebStudioServer((host, port), ctx)
+    try:
+        srv = WebStudioServer((host, port), ctx)
+    except OSError as exc:
+        ctx.close()
+        in_use_errnos = {getattr(errno, "EADDRINUSE", 98), 10048, 98, 48}
+        winerr = getattr(exc, "winerror", None)
+        if exc.errno in in_use_errnos or winerr in (10048, 10013):
+            print(
+                f"端口 {port} 已被占用（或被系统/Hyper-V 保留）：若已有 Web Studio 正在运行，可直接访问 http://127.0.0.1:{port}，或使用 --port 更换端口",
+            )
+            return 2
+        raise
     actual_port = srv.server_address[1]
     local_url = f"http://127.0.0.1:{actual_port}"
-    print(f"AI_to_Anki Web Studio 已启动: {local_url} (监听 {host}:{actual_port})")
+    print(f"AI_to_Anki Web Studio 已启动 (监听 {host}:{actual_port})")
+    print(f"本机访问: {local_url}")
+    if host in ("0.0.0.0", "::", ""):
+        for ip in discover_local_ips():
+            print(f"远程/手机访问: http://{ip}:{actual_port}")
     print(f"工作区: {ctx.workspace_dir} | 卡片目录: {ctx.cards_dir}")
     if open_browser:
         webbrowser.open(local_url)

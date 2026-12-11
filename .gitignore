@@ -1,8 +1,5 @@
-# 四个参考开源子仓库（独立 git 目录）
-anki-prettify/
-mdanki/
-Obsidian_to_Anki/
-genanki/
+# 参考开源子仓库（独立 git 目录，统一归档）
+references/
 
 # 本地密钥、配置与同步状态
 .env
@@ -14,7 +11,6 @@ config.toml
 output/
 *.apkg
 *.html
-!anki-prettify/**
 !ai_anki/web/static/*.html
 
 # Python 环境与缓存

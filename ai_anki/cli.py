@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import importlib.util
+import shutil
 import sys
 from pathlib import Path
 
@@ -239,6 +241,137 @@ def cmd_ui(args: argparse.Namespace) -> int:
     )
 
 
+def _copy_if_missing(src: Path, dst: Path, fallback_text: str | None = None) -> str:
+    if dst.exists():
+        return "exists"
+    if src.is_file():
+        shutil.copyfile(src, dst)
+        return "created"
+    if fallback_text is not None:
+        dst.write_text(fallback_text, encoding="utf-8")
+        return "created"
+    return "skipped"
+
+
+def cmd_init(args: argparse.Namespace) -> int:
+    base = Path(args.dir).resolve()
+    repo_root = Path(__file__).resolve().parent.parent
+    base.mkdir(parents=True, exist_ok=True)
+
+    cards_dir = base / "cards"
+    cards_existed = cards_dir.is_dir()
+    cards_dir.mkdir(parents=True, exist_ok=True)
+    print(f"[{'OK' if cards_existed else 'NEW'}] 卡片目录: {cards_dir}")
+
+    cfg_src = (base / "config.example.toml") if (base / "config.example.toml").is_file() else (repo_root / "config.example.toml")
+    cfg_status = _copy_if_missing(cfg_src, base / "config.toml")
+    print(f"[{'SKIP' if cfg_status == 'exists' else 'NEW'}] 配置文件: {base / 'config.toml'}" + ("（已存在，保留原文件）" if cfg_status == "exists" else ""))
+
+    env_src = (base / ".env.example") if (base / ".env.example").is_file() else (repo_root / ".env.example")
+    env_fallback = (
+        "# AI_ANKI_PLOT_URL=https://your-plot-server.example.com/plot\n"
+        "# AI_ANKI_PLOT_PASSWORD=your_plot_password\n"
+    )
+    env_status = _copy_if_missing(env_src, base / ".env", fallback_text=env_fallback)
+    print(f"[{'SKIP' if env_status == 'exists' else 'NEW'}] 环境变量模板: {base / '.env'}" + ("（已存在，保留原文件）" if env_status == "exists" else ""))
+
+    if args.with_starter:
+        existing_md = [p for p in cards_dir.rglob("*") if p.is_file() and p.suffix.lower() in (".md", ".markdown")]
+        if existing_md:
+            print(f"[SKIP] cards/ 已有 {len(existing_md)} 个 Markdown 文件，跳过创建示例卡片")
+        else:
+            starter_src = (base / "examples" / "sample_cards.md")
+            if not starter_src.is_file():
+                starter_src = repo_root / "examples" / "sample_cards.md"
+            starter_fallback = "# 牌组：入门示例\n\n## [demo-01] 第一张卡片\n**问**：什么是间隔重复？\n**答**：在遗忘临界点及时复习，用更少时间保持长期记忆。\n"
+            st = _copy_if_missing(starter_src, cards_dir / "getting_started.md", fallback_text=starter_fallback)
+            if st == "created":
+                print(f"[NEW] 入门示例卡片: {cards_dir / 'getting_started.md'}")
+
+    print("\n下一步:")
+    print("  1. 运行环境检查: python -m ai_anki doctor")
+    print("  2. 启动控制台:   python -m ai_anki ui --open  （Windows 可直接双击 start_ui.bat）")
+    return 0
+
+
+def cmd_doctor(args: argparse.Namespace) -> int:
+    from .web.server import discover_local_ips
+
+    ok_core = True
+
+    py_ver = f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
+    if sys.version_info >= (3, 11):
+        print(f"[OK]   Python 版本: {py_ver}")
+    else:
+        print(f"[FAIL] Python 版本过低: {py_ver}（需要 >= 3.11）")
+        ok_core = False
+
+    deps = [
+        ("genanki", "genanki"),
+        ("markdown", "markdown"),
+        ("PIL", "Pillow"),
+        ("requests", "requests"),
+    ]
+    missing_deps: list[str] = []
+    for mod, pkg_name in deps:
+        if importlib.util.find_spec(mod) is None:
+            missing_deps.append(pkg_name)
+    if missing_deps:
+        print(f"[FAIL] 缺失依赖包: {', '.join(missing_deps)}（请运行 pip install -r requirements.txt）")
+        ok_core = False
+    else:
+        print("[OK]   核心依赖: genanki, markdown, Pillow, requests 均已就绪")
+
+    cwd = Path.cwd()
+    cfg_path = Path(args.config) if getattr(args, "config", "") else (cwd / "config.toml")
+    dotenv_path = cwd / ".env"
+    cards_dir = cwd / "cards"
+    md_count = (
+        sum(1 for p in cards_dir.rglob("*") if p.is_file() and p.suffix.lower() in (".md", ".markdown"))
+        if cards_dir.is_dir()
+        else 0
+    )
+
+    if cfg_path.is_file():
+        print(f"[OK]   配置文件: {cfg_path}")
+    else:
+        print(f"[WARN] 配置文件未找到: {cfg_path}（将使用默认配置，可运行 python -m ai_anki init 生成）")
+
+    if dotenv_path.is_file():
+        print(f"[OK]   环境变量文件: {dotenv_path}")
+    else:
+        print(f"[WARN] 未找到 .env 文件: {dotenv_path}（可通过系统环境变量或 python -m ai_anki init 配置）")
+
+    if cards_dir.is_dir():
+        print(f"[OK]   卡片目录: {cards_dir}（当前共 {md_count} 个 Markdown 文件）")
+    else:
+        print(f"[WARN] 卡片目录不存在: {cards_dir}（可运行 python -m ai_anki init 自动创建）")
+
+    cfg = _resolve_config(args)
+    client = AnkiConnectClient(url=cfg.anki_connect_url, timeout_sec=3)
+    try:
+        ac_ver = client.check_connection()
+        print(f"[OK]   AnkiConnect: 在线 (v{ac_ver}) · {cfg.anki_connect_url}")
+    except AnkiConnectError as exc:
+        err_line = str(exc).splitlines()[0]
+        print(f"[WARN] AnkiConnect: 未连接 ({cfg.anki_connect_url} · {err_line})；仍可使用离线 .apkg 导出")
+
+    auth_kind = "Token" if cfg.plot_token else ("Password" if cfg.plot_password else "")
+    if cfg.plot_url and auth_kind:
+        print(f"[OK]   云端绘图: {cfg.plot_url}（已配置 {auth_kind} 凭据）")
+    elif cfg.plot_url:
+        print(f"[WARN] 云端绘图: {cfg.plot_url}（未检测到鉴权凭据，如服务端未设鉴权可忽略）")
+    else:
+        print("[WARN] 云端绘图: 未配置 URL（仅影响 ```python {{plot}}``` 块渲染）")
+
+    ips = discover_local_ips()
+    print(f"[INFO] Web Studio 本机地址: http://127.0.0.1:18766")
+    for ip in ips:
+        print(f"[INFO] Web Studio 远程/手机地址: http://{ip}:18766")
+
+    return 0 if ok_core else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="ai-anki", description="AI Markdown 批量制卡与增量同步工具")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -289,6 +422,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_ui.add_argument("--config", default="", help="指定 TOML 配置文件路径")
     p_ui.add_argument("--open", action="store_true", help="启动后自动打开本地浏览器")
     p_ui.set_defaults(func=cmd_ui)
+
+    p_init = sub.add_parser("init", help="一键初始化本地工作区（cards/、config.toml、.env）")
+    p_init.add_argument("--dir", default=".", help="目标工作区目录（默认当前目录）")
+    p_init.add_argument("--with-starter", action="store_true", help="当 cards/ 为空时生成入门示例卡片")
+    p_init.set_defaults(func=cmd_init)
+
+    p_doctor = sub.add_parser("doctor", help="检测 Python、依赖、AnkiConnect 与云端绘图环境状态")
+    p_doctor.add_argument("--config", default="", help="指定 TOML 配置文件路径（默认读取 ./config.toml）")
+    p_doctor.add_argument("--anki-url", default="", help="覆盖 AnkiConnect 检测地址")
+    p_doctor.set_defaults(func=cmd_doctor)
 
     return parser
 
