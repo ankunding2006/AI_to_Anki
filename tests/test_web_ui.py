@@ -9,7 +9,8 @@ from pathlib import Path
 import requests
 from PIL import Image
 
-from ai_anki.web.server import WebStudioContext, WebStudioServer
+from ai_anki.cli import build_parser
+from ai_anki.web.server import WebStudioContext, WebStudioServer, run_web_studio
 from tests.test_apkg_and_sync import _start_mock_ankiconnect
 
 
@@ -53,6 +54,14 @@ trigger_anki_sync = true
         r_html = requests.get(f"{base}/", timeout=5)
         assert r_html.status_code == 200
         assert "AI_to_Anki Studio" in r_html.text
+        for token in (
+            "openPasteModal",
+            "window.isSecureContext",
+            "copyTextToClipboard",
+            "modalPasteField",
+            "clipboardStatusVal",
+        ):
+            assert token in r_html.text
 
         # 2. Status (never leaks secret password!)
         st = requests.get(f"{base}/api/status", timeout=5).json()
@@ -248,3 +257,38 @@ trigger_anki_sync = true
         srv.server_close()
         ctx.close()
         mock_anki.shutdown()
+
+
+def test_web_studio_https_scheme_and_cli_flags(tmp_path: Path, capsys):
+    # 1. Context scheme affects access_urls in /api/status
+    ctx = WebStudioContext(workspace_dir=tmp_path)
+    ctx.scheme = "https"
+    ctx.bound_port = 18766
+    try:
+        st = ctx.get_status()
+        for u in st["access_urls"]:
+            assert u.startswith("https://")
+    finally:
+        ctx.close()
+
+    # 2. run_web_studio validates paired --ssl-cert / --ssl-key and existing files
+    cert = tmp_path / "cert.pem"
+    cert.write_text("dummy", encoding="utf-8")
+    rc_half = run_web_studio(host="127.0.0.1", port=0, workspace_dir=tmp_path, ssl_cert=cert)
+    assert rc_half == 2
+    assert "--ssl-cert" in capsys.readouterr().out
+
+    rc_missing = run_web_studio(
+        host="127.0.0.1",
+        port=0,
+        workspace_dir=tmp_path,
+        ssl_cert=tmp_path / "missing_cert.pem",
+        ssl_key=tmp_path / "missing_key.pem",
+    )
+    assert rc_missing == 2
+    assert "不存在" in capsys.readouterr().out
+
+    # 3. CLI parser accepts --ssl-cert and --ssl-key
+    args = build_parser().parse_args(["ui", "--ssl-cert", "c.pem", "--ssl-key", "k.pem"])
+    assert args.ssl_cert == "c.pem"
+    assert args.ssl_key == "k.pem"

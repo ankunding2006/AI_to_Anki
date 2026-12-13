@@ -124,12 +124,15 @@ trigger_anki_sync = true
 - **命令行直接启动**：
   ```bash
   python -m ai_anki ui --host 0.0.0.0 --port 18766 --open
+
+  # 可选：启用 HTTPS（便于手机 / 局域网远程访问时开启浏览器原生一键剪贴板权限）
+  python -m ai_anki ui --host 0.0.0.0 --port 18766 --ssl-cert cert.pem --ssl-key key.pem
   ```
 
 - **本机访问**：`http://127.0.0.1:18766`
 - **手机远程访问（Tailscale / 组网内网）**：服务启动时会自动探测并打印可用的 Tailscale / 局域网 IP（也可在 Web UI「设置」页直接查看），在手机浏览器打开即可。界面采用 Mobile-First 响应式布局（顶部紧凑导航、左侧 `100dvh` 滑出式文件抽屉、底部固定快捷操作栏及自定义无阻塞弹窗）：
   - **完整 `cards/` 章节管理（CRUD）**：支持在线**新建章节**、**编辑与 `Ctrl+S` 保存**、**重命名/移动**以及**删除章节**（并自动清理空子目录）；`examples/` 目录保持只读受保护，禁止跨目录路径访问。
-  - **实时预览与双端工作流**：支持 Markdown 粘贴编辑、MathJax 公式 & 云端绘图 WebP 压缩预览（带大图点击灯箱）、`Diff` 预演、一键同步 Anki（离线时自动生成兜底 `.apkg`）以及难卡导出 (`export-hard`)。
+  - **实时预览与双端工作流**：支持「粘贴」一键读取剪贴板（自动触发浏览器权限请求；在非 HTTPS 远程环境或拒绝权限时自动弹出降级粘贴框，支持**替换 / 追加到末尾**）、难卡 Markdown 兼容复制、MathJax 公式 & 云端绘图 WebP 压缩预览（带大图点击灯箱）、`Diff` 预演、一键同步 Anki（离线时自动生成兜底 `.apkg`）以及难卡导出 (`export-hard`)。
 
 ### 3. 常用 CLI 命令
 
@@ -189,6 +192,33 @@ python -m ai_anki export-hard --min-lapses 3 -o output/hard_cards.md
 
 - **支持卡型**：`问答`（`basic`）、`双向`（`basic_reverse`）、`填空`（`cloze`，出现 `==...==` 或 `{{c1::...}}` 时自动识别）。
 - **在 Gemini / Agent 中使用 Skill**：直接将 [.agents/skills/ai-anki-maker/](.agents/skills/ai-anki-maker/SKILL.md) 整个文件夹上传至 Gemini Skill 页面或放入项目的 `.agents/skills/` 目录即可跨学科使用。
+
+---
+
+## 常见问题与远程剪贴板说明（FAQ）
+
+1. **为什么远程 / 手机访问时点击「粘贴」不会弹出浏览器权限请求？**
+   - 现代浏览器的安全策略（Secure Contexts）规定，只有 **HTTPS** 或本机回环地址（`http://127.0.0.1:18766`、`http://localhost:18766`）才允许网页调用 `navigator.clipboard.readText()` 并弹出剪贴板权限框；通过 `http://<局域网或 Tailscale IP>:18766` 或 `http://0.0.0.0:18766` 访问时，浏览器会直接隐藏剪贴板 API 且不弹出任何授权提示。
+   - 此时点击「粘贴」会自动弹出**手动粘贴窗口**（支持长按 / `Ctrl+V` 粘贴并选择「替换编辑器」或「追加到末尾」），不会阻塞编辑工作流。
+
+2. **如何在手机 / Tailscale 远程访问时启用原生一键粘贴（HTTPS）？**
+   - **方案 A（Tailscale 推荐）**：在运行控制台的电脑执行 `tailscale serve --bg http://127.0.0.1:18766`，通过 Tailscale 自动签发的 `https://<节点名>.<tailnet>.ts.net` 地址访问即可获得受信任的 HTTPS 与完整剪贴板权限。
+   - **方案 B（自带 TLS 证书）**：使用 `--ssl-cert` 与 `--ssl-key` 直接以 HTTPS 启动 Web Studio：
+     ```bash
+     python -m ai_anki ui --host 0.0.0.0 --port 18766 --ssl-cert cert.pem --ssl-key key.pem
+     ```
+   - **方案 C（内网 Chrome 临时调试）**：在桌面/Android Chrome 地址栏打开 `chrome://flags/#unsafely-treat-insecure-origin-as-secure`，将 `http://<你的内网或 Tailscale IP>:18766` 加入白名单并重启浏览器。
+
+3. **本机 `http://127.0.0.1:18766` 仍提示剪贴板无权限怎么办？**
+   - 若此前误点过拒绝，浏览器不会再弹窗。可打开控制台「设置」页查看「剪贴板一键粘贴状态」诊断结果，并在浏览器地址栏左侧站点设置图标中将「剪贴板」改为「允许」或「询问」，随后在弹窗内点击「重试自动读取」。
+
+4. **遇到端口被占用或 AnkiConnect 离线怎么排查？**
+   - 运行 `python -m ai_anki doctor` 检查本地环境、AnkiConnect 连通性与当前可用访问地址；
+   - 若使用 Windows 后台脚本且更新后需要重启服务（例如切换 HTTPS 参数），运行：
+     ```powershell
+     powershell -ExecutionPolicy Bypass -File .\scripts\start_ui_bg.ps1 -Restart
+     ```
+   - 当电脑端 Anki 未开启时，Web Studio 与 CLI 仍会自动生成离线兜底 `.apkg` 供下载导入。
 
 ---
 

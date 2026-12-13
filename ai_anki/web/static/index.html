@@ -842,6 +842,18 @@
       box-shadow: var(--shadow-lg);
       overflow: hidden;
     }
+    .modal-box.modal-lg {
+      max-width: 560px;
+    }
+    .modal-textarea {
+      width: 100%;
+      min-height: 180px;
+      resize: vertical;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 1.55;
+      tab-size: 2;
+    }
     .modal-head {
       padding: 14px 16px;
       border-bottom: 1px solid var(--border-muted);
@@ -1071,7 +1083,7 @@
                   <span class="pill" id="cardCountPill">0 卡</span>
                 </div>
                 <div class="toolbar-actions">
-                  <button class="btn btn-sm" id="btnPaste" type="button" title="从剪贴板替换当前文本">粘贴</button>
+                  <button class="btn btn-sm" id="btnPaste" type="button" title="从剪贴板粘贴内容到编辑器">粘贴</button>
                   <button class="btn btn-sm" id="btnSave" type="button" title="保存到工作区 (Ctrl+S)">保存</button>
                   <button class="btn btn-sm" id="btnToggleParams" type="button">参数</button>
                 </div>
@@ -1409,6 +1421,8 @@
       /* Modal System */
       function closeModal() {
         el("modalOverlay").classList.remove("open");
+        const box = document.querySelector(".modal-box");
+        if (box) box.classList.remove("modal-lg");
         state.modalConfirmFn = null;
       }
       el("modalCloseBtn").addEventListener("click", closeModal);
@@ -1719,19 +1733,214 @@
       el("btnSave").addEventListener("click", saveCurrentFile);
       el("btnSaveAsCopy").addEventListener("click", () => promptNewFile(el("mdEditor").value));
 
-      el("btnPaste").addEventListener("click", async () => {
+      async function queryClipboardPermission(name) {
+        if (!navigator.permissions || typeof navigator.permissions.query !== "function") {
+          return "unsupported";
+        }
         try {
-          const text = await navigator.clipboard.readText();
-          if (!text) {
-            toast("剪贴板为空", "err");
+          const status = await navigator.permissions.query({ name });
+          return status && status.state ? status.state : "unknown";
+        } catch {
+          return "unsupported";
+        }
+      }
+
+      function applyPastedMarkdown(text, mode = "replace") {
+        if (!text || !text.trim()) {
+          toast("剪贴板或输入内容为空", "err");
+          return false;
+        }
+        showEmptyEditor(false);
+        const editor = el("mdEditor");
+        if (mode === "append" && editor.value.trim()) {
+          const sep = editor.value.endsWith("\n\n") ? "" : editor.value.endsWith("\n") ? "\n" : "\n\n";
+          editor.value = `${editor.value}${sep}${text}`;
+        } else {
+          editor.value = text;
+        }
+        updateEditorMeta();
+        editor.focus();
+        return true;
+      }
+
+      async function copyTextToClipboard(text) {
+        if (window.isSecureContext && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+          try {
+            await navigator.clipboard.writeText(text);
+            return;
+          } catch {
+            // Fall through to legacy execCommand copy
+          }
+        }
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.top = "-9999px";
+        ta.style.left = "-9999px";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        ta.setSelectionRange(0, ta.value.length);
+        let copied = false;
+        try {
+          copied = document.execCommand("copy");
+        } finally {
+          ta.remove();
+        }
+        if (!copied) {
+          throw new Error("当前浏览器禁止脚本写入剪贴板");
+        }
+      }
+
+      async function getClipboardStatusText() {
+        if (!window.isSecureContext) {
+          return `仅支持手动粘贴弹窗（当前为非 HTTPS 地址 ${window.location.origin}，改用 http://127.0.0.1 或 HTTPS 可启用一键粘贴）`;
+        }
+        if (!navigator.clipboard || typeof navigator.clipboard.readText !== "function") {
+          return "仅支持手动粘贴弹窗（当前浏览器未开放 clipboard.readText 接口）";
+        }
+        const perm = await queryClipboardPermission("clipboard-read");
+        if (perm === "granted") return "已授权（可一键粘贴）";
+        if (perm === "prompt") return "待授权（点击「粘贴」时将向浏览器请求权限）";
+        if (perm === "denied") return "已被浏览器拒绝（请在地址栏站点设置中重新允许「剪贴板」）";
+        return "可用（点击「粘贴」时由浏览器确认）";
+      }
+
+      async function refreshClipboardStatusRow() {
+        const node = el("clipboardStatusVal");
+        if (!node) return;
+        node.textContent = await getClipboardStatusText();
+      }
+
+      function openPasteModal({ reason, canRetry = false }) {
+        const box = document.querySelector(".modal-box");
+        if (box) box.classList.add("modal-lg");
+        el("modalTitle").textContent = "粘贴 Markdown 内容";
+        el("modalBody").innerHTML = `
+          <div class="issues-box warn">${escapeHtml(reason)}</div>
+          <div class="field">
+            <label for="modalPasteField">将内容粘贴到下方输入框（支持替换或追加）</label>
+            <textarea class="input modal-textarea" id="modalPasteField" spellcheck="false" placeholder="点击此处按 Ctrl+V（macOS 为 Cmd+V）或手机长按选择「粘贴」..."></textarea>
+            <div class="help" id="modalPasteStats">等待粘贴内容...</div>
+          </div>
+        `;
+        el("modalFoot").innerHTML = `
+          ${canRetry ? `<button class="btn" id="modalRetryRead" type="button">重试自动读取</button>` : ""}
+          <button class="btn" id="modalCancel" type="button">取消</button>
+          <button class="btn" id="modalPasteAppend" type="button">追加到末尾</button>
+          <button class="btn btn-primary" id="modalPasteReplace" type="button">替换编辑器</button>
+        `;
+
+        const field = el("modalPasteField");
+        const stats = el("modalPasteStats");
+        const updateStats = () => {
+          const val = field.value || "";
+          if (!val) {
+            stats.textContent = "等待粘贴内容...";
             return;
           }
-          showEmptyEditor(false);
-          el("mdEditor").value = text;
-          updateEditorMeta();
+          const cards = (val.match(/^##\s+/gm) || []).length;
+          stats.textContent = `已输入 ${val.length} 字符 · 识别到约 ${cards} 张卡片`;
+        };
+        field.addEventListener("input", updateStats);
+
+        const applyFromModal = (mode) => {
+          const val = field.value;
+          if (!applyPastedMarkdown(val, mode)) {
+            field.focus();
+            return;
+          }
+          closeModal();
+          const msg = mode === "append" ? "已追加粘贴内容到编辑器" : "已替换编辑器内容";
+          toast(msg, "ok");
+          appendLog(`${msg} (${val.length} 字符)`);
+        };
+
+        el("modalCancel").onclick = closeModal;
+        el("modalPasteAppend").onclick = () => applyFromModal("append");
+        el("modalPasteReplace").onclick = () => applyFromModal("replace");
+        field.addEventListener("keydown", (e) => {
+          if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+            e.preventDefault();
+            applyFromModal("replace");
+          }
+        });
+
+        const retryBtn = el("modalRetryRead");
+        if (retryBtn) {
+          retryBtn.onclick = () => {
+            if (!window.isSecureContext || !navigator.clipboard || typeof navigator.clipboard.readText !== "function") {
+              toast("当前环境不支持自动读取剪贴板", "err");
+              return;
+            }
+            // Invoke readText synchronously in the click handler to preserve user activation
+            navigator.clipboard.readText().then(
+              (text) => {
+                if (!text) {
+                  toast("剪贴板为空或不包含文本内容", "err");
+                  return;
+                }
+                applyPastedMarkdown(text, "replace");
+                closeModal();
+                toast("已粘贴剪贴板内容", "ok");
+                appendLog(`自动读取剪贴板成功 (${text.length} 字符)`);
+                refreshClipboardStatusRow();
+              },
+              async (err) => {
+                const perm = await queryClipboardPermission("clipboard-read");
+                const detail = perm === "denied"
+                  ? "剪贴板权限仍处于拒绝状态，请点击地址栏左侧图标将「剪贴板」改为允许/询问"
+                  : `读取剪贴板失败 (${err && err.name ? err.name : "Error"})，请直接在上方输入框粘贴`;
+                toast(detail, "err");
+                appendLog(`重试读取剪贴板失败: ${err && err.message ? err.message : detail}`);
+                refreshClipboardStatusRow();
+              }
+            );
+          };
+        }
+
+        el("modalOverlay").classList.add("open");
+        setTimeout(() => field.focus(), 30);
+      }
+
+      el("btnPaste").addEventListener("click", async () => {
+        if (!window.isSecureContext) {
+          const reason = `当前通过非 HTTPS 地址 (${window.location.origin}) 访问，浏览器安全策略会禁用剪贴板 API 且不会弹出权限请求。请直接在下方输入框内按 Ctrl+V / 长按粘贴；若需一键粘贴，请改用本机 http://127.0.0.1 访问，或通过 HTTPS（如 tailscale serve / --ssl-cert）访问。`;
+          appendLog(`剪贴板自动读取不可用（非安全上下文: ${window.location.origin}），已打开手动粘贴弹窗`);
+          openPasteModal({ reason, canRetry: false });
+          return;
+        }
+        if (!navigator.clipboard || typeof navigator.clipboard.readText !== "function") {
+          const reason = "当前浏览器未开放网页一键读取剪贴板接口（navigator.clipboard.readText），请直接在下方输入框内按 Ctrl+V / 长按粘贴。";
+          appendLog("当前浏览器不支持 navigator.clipboard.readText，已打开手动粘贴弹窗");
+          openPasteModal({ reason, canRetry: false });
+          return;
+        }
+
+        // Call readText() immediately without prior await so browser shows the permission prompt
+        try {
+          const text = await navigator.clipboard.readText();
+          refreshClipboardStatusRow();
+          if (!text) {
+            toast("剪贴板为空或不包含文本内容", "err");
+            return;
+          }
+          applyPastedMarkdown(text, "replace");
           toast("已粘贴剪贴板内容", "ok");
-        } catch {
-          toast("浏览器未授权剪贴板读取，请在编辑器内长按粘贴", "err");
+          appendLog(`已从剪贴板粘贴 ${text.length} 字符`);
+        } catch (err) {
+          const perm = await queryClipboardPermission("clipboard-read");
+          refreshClipboardStatusRow();
+          const errName = err && err.name ? err.name : "Error";
+          let reason;
+          if (perm === "denied") {
+            reason = "浏览器已拒绝本站点读取剪贴板权限，因此不会重复弹出请求框。请点击浏览器地址栏左侧站点设置图标，将「剪贴板」改为「允许」或「询问」后点「重试自动读取」，或直接在下方粘贴。";
+          } else {
+            reason = `未能自动读取剪贴板（${errName}），可能是取消了权限弹窗或浏览器全局限制了剪贴板读取。可直接点击「重试自动读取」再次触发权限请求，或在下方输入框内粘贴。`;
+          }
+          appendLog(`剪贴板读取失败 (${errName}, perm=${perm})，已打开降级粘贴弹窗`);
+          openPasteModal({ reason, canRetry: true });
         }
       });
 
@@ -2015,8 +2224,12 @@
 
       el("btnCopyHardMd").addEventListener("click", async () => {
         if (!state.hardMarkdown) return;
-        await navigator.clipboard.writeText(state.hardMarkdown);
-        toast("已复制难卡 Markdown", "ok");
+        try {
+          await copyTextToClipboard(state.hardMarkdown);
+          toast("已复制难卡 Markdown", "ok");
+        } catch {
+          toast("浏览器禁止自动复制，请点击「存为 cards/hard_review.md」", "err");
+        }
       });
 
       el("btnSaveHardFile").addEventListener("click", async () => {
@@ -2059,10 +2272,12 @@
             ["默认主题与牌组", `${cfg.theme} · ${cfg.default_deck}`],
             ["手机 / 局域网访问地址", accessUrls],
             ["当前访问地址", window.location.origin],
+            ["剪贴板一键粘贴状态", "检测中...", "clipboardStatusVal"],
           ];
           el("settingsKvList").innerHTML = rows
-            .map(([k, v]) => `<div class="kv-row"><div class="kv-k">${escapeHtml(k)}</div><div class="kv-v">${escapeHtml(v)}</div></div>`)
+            .map(([k, v, vid]) => `<div class="kv-row"><div class="kv-k">${escapeHtml(k)}</div><div class="kv-v"${vid ? ` id="${escapeHtml(vid)}"` : ""}>${escapeHtml(v)}</div></div>`)
             .join("");
+          refreshClipboardStatusRow();
         } catch (err) {
           toast(`状态检测失败: ${err.message}`, "err");
         }

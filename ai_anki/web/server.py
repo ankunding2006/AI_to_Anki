@@ -8,6 +8,7 @@ import os
 import secrets
 import shutil
 import socket
+import ssl
 import tempfile
 import traceback
 import urllib.parse
@@ -99,6 +100,7 @@ class WebStudioContext:
         self.examples_dir = (self.workspace_dir / "examples").resolve()
         self.config_path = config_path
         self.bound_port: int | None = None
+        self.scheme: str = "http"
         self.cards_dir.mkdir(parents=True, exist_ok=True)
         self._download_dir = Path(tempfile.mkdtemp(prefix="ai_anki_dl_"))
         self._downloads: dict[str, tuple[Path, str]] = {}
@@ -280,7 +282,7 @@ class WebStudioContext:
                 "default_deck": cfg.default_deck,
                 "trigger_anki_sync": cfg.trigger_anki_sync,
             },
-            "access_urls": [f"http://{ip}:{self.bound_port}" for ip in discover_local_ips()]
+            "access_urls": [f"{self.scheme}://{ip}:{self.bound_port}" for ip in discover_local_ips()]
             if self.bound_port
             else [],
         }
@@ -762,8 +764,20 @@ def run_web_studio(
     cards_dir: Path | None = None,
     config_path: Path | None = None,
     open_browser: bool = False,
+    ssl_cert: Path | None = None,
+    ssl_key: Path | None = None,
 ) -> int:
-    """Start the blocking Web Studio HTTP server until interrupted."""
+    """Start the blocking Web Studio HTTP/HTTPS server until interrupted."""
+    if bool(ssl_cert) != bool(ssl_key):
+        print("启用 HTTPS 必须同时提供 --ssl-cert 与 --ssl-key")
+        return 2
+    if ssl_cert is not None and not ssl_cert.is_file():
+        print(f"TLS 证书文件不存在: {ssl_cert}")
+        return 2
+    if ssl_key is not None and not ssl_key.is_file():
+        print(f"TLS 私钥文件不存在: {ssl_key}")
+        return 2
+
     ctx = WebStudioContext(workspace_dir=workspace_dir, cards_dir=cards_dir, config_path=config_path)
     try:
         srv = WebStudioServer((host, port), ctx)
@@ -777,13 +791,26 @@ def run_web_studio(
             )
             return 2
         raise
+
+    if ssl_cert is not None and ssl_key is not None:
+        try:
+            ssl_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            ssl_ctx.load_cert_chain(certfile=str(ssl_cert), keyfile=str(ssl_key))
+            srv.socket = ssl_ctx.wrap_socket(srv.socket, server_side=True)
+            ctx.scheme = "https"
+        except Exception as exc:
+            srv.server_close()
+            ctx.close()
+            print(f"加载 TLS 证书/私钥失败: {exc}")
+            return 2
+
     actual_port = srv.server_address[1]
-    local_url = f"http://127.0.0.1:{actual_port}"
-    print(f"AI_to_Anki Web Studio 已启动 (监听 {host}:{actual_port})")
+    local_url = f"{ctx.scheme}://127.0.0.1:{actual_port}"
+    print(f"AI_to_Anki Web Studio 已启动 ({ctx.scheme.upper()} 监听 {host}:{actual_port})")
     print(f"本机访问: {local_url}")
     if host in ("0.0.0.0", "::", ""):
         for ip in discover_local_ips():
-            print(f"远程/手机访问: http://{ip}:{actual_port}")
+            print(f"远程/手机访问: {ctx.scheme}://{ip}:{actual_port}")
     print(f"工作区: {ctx.workspace_dir} | 卡片目录: {ctx.cards_dir}")
     if open_browser:
         webbrowser.open(local_url)

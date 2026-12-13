@@ -232,12 +232,16 @@ def cmd_ui(args: argparse.Namespace) -> int:
 
     cfg_path = Path(args.config) if args.config else None
     cards_dir = Path(args.cards_dir) if args.cards_dir else None
+    ssl_cert = Path(args.ssl_cert) if getattr(args, "ssl_cert", "") else None
+    ssl_key = Path(args.ssl_key) if getattr(args, "ssl_key", "") else None
     return run_web_studio(
         host=args.host,
         port=args.port,
         cards_dir=cards_dir,
         config_path=cfg_path,
         open_browser=args.open,
+        ssl_cert=ssl_cert,
+        ssl_key=ssl_key,
     )
 
 
@@ -421,6 +425,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_ui.add_argument("--cards-dir", default="", help="Markdown 卡片目录（默认 ./cards）")
     p_ui.add_argument("--config", default="", help="指定 TOML 配置文件路径")
     p_ui.add_argument("--open", action="store_true", help="启动后自动打开本地浏览器")
+    p_ui.add_argument("--ssl-cert", default="", help="TLS 证书 PEM 路径（启用 HTTPS 以在远程/手机浏览器开启原生一键剪贴板）")
+    p_ui.add_argument("--ssl-key", default="", help="TLS 私钥 PEM 路径（与 --ssl-cert 配对使用）")
     p_ui.set_defaults(func=cmd_ui)
 
     p_init = sub.add_parser("init", help="一键初始化本地工作区（cards/、config.toml、.env）")
